@@ -1,0 +1,947 @@
+<!DOCTYPE html>
+<html lang="uk">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Open Hide and Seek</title>
+<meta name="description" content="Open Hide and Seek — безкоштовна відкрита гра в хованки на мапі світу. Ховайся будь-де, друзі шукають тебе у Street View. Кімнати за кодом, без акаунта й без ключів API.">
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Nunito:wght@500;700;800&family=Rubik:wght@700;800&display=swap">
+<style>
+:root{color-scheme:light dark;--or:#ff6a3d;--or2:#e9572b;--teal:#13a09a;--ink:light-dark(#10324a,#e6f1f8);--mut:light-dark(#557086,#9cb4c5);--bg:light-dark(#eef7fc,#0c1f2e);--card:light-dark(#ffffffe0,#15324ae6);--solid:light-dark(#fff,#15324a);--line:light-dark(#d5e6f0,#24475f);--sky1:light-dark(#bfe4f7,#0f2d44);--sky2:light-dark(#e7f5fc,#0c1f2e)}
+*{box-sizing:border-box;min-width:0}
+[hidden]{display:none!important}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 Nunito,system-ui,sans-serif;font-weight:600;overflow-x:clip}
+h1,h2,h3{font-family:Rubik,Nunito,sans-serif;font-weight:800;line-height:1.05;margin:0 0 .35em}
+h2{font-size:clamp(28px,4vw,40px)}
+button,select,input{font:inherit;font-size:16px}
+.btn{min-height:46px;padding:0 22px;border-radius:14px;border:0;background:var(--or);color:#fff;font-family:Rubik,sans-serif;font-weight:700;cursor:pointer;box-shadow:0 3px 0 var(--or2)}
+.btn:hover{filter:brightness(1.05)}
+.btn.alt{background:var(--solid);color:var(--ink);box-shadow:0 0 0 2px var(--line) inset}
+.btn.dk{background:#10324a;box-shadow:none}
+.btn:disabled{opacity:.45;cursor:not-allowed}
+:focus-visible{outline:3px solid var(--teal);outline-offset:2px}
+.wrap{max-width:1240px;margin:0 auto;padding:0 20px}
+input[type=text],select{min-height:46px;padding:0 14px;border-radius:12px;border:2px solid var(--line);background:var(--solid);color:var(--ink);width:100%}
+.note{color:var(--mut);font-size:14px}
+.card{background:var(--card);border-radius:22px;box-shadow:0 8px 30px #10324a1f;backdrop-filter:blur(8px)}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+
+<style>
+.top{position:sticky;top:0;z-index:40;background:var(--card);backdrop-filter:blur(10px);border-bottom:1px solid var(--line)}
+.top .wrap{display:flex;align-items:center;gap:10px;min-height:62px;flex-wrap:wrap}
+.logo{display:flex;align-items:center;gap:8px;margin-right:auto;background:none;border:0;color:var(--ink);cursor:pointer;padding:0;text-align:left;line-height:1}
+.logo b{font-family:Rubik,sans-serif;font-weight:800;font-size:20px;display:block}
+.logo small{font-size:11px;font-weight:800;color:var(--teal);letter-spacing:.02em}
+.top nav{display:flex;gap:2px;flex-wrap:wrap;align-items:center}
+.top nav button{background:none;border:0;color:var(--ink);font-family:Rubik,sans-serif;font-weight:700;min-height:44px;padding:0 12px;border-radius:12px;cursor:pointer}
+.top nav button:hover{background:var(--line)}
+.top select{width:auto;min-height:40px}
+</style>
+<header class="top">
+  <div class="wrap">
+    <button class="logo" id="logo" aria-label="Open Hide and Seek — на головну">
+      <svg width="30" height="36" viewBox="0 0 30 36" aria-hidden="true"><path d="M15 35C15 35 2 21 2 13a13 13 0 0 1 26 0c0 8-13 22-13 22z" fill="#ff6a3d"/><circle cx="10.5" cy="13" r="3.6" fill="#fff"/><circle cx="19.5" cy="13" r="3.6" fill="#fff"/><circle cx="11.6" cy="13.8" r="1.7" fill="#10324a"/><circle cx="20.6" cy="13.8" r="1.7" fill="#10324a"/></svg>
+      <span><b>hide &amp; seek</b><small>OPEN</small></span>
+    </button>
+    <nav>
+      <button data-go="play">Грати</button>
+      <button data-go="how">Як грати</button>
+      <select id="lang" aria-label="Мова"><option value="uk">УКР</option><option value="en">EN</option><option value="de">DE</option></select>
+      <select id="units" aria-label="Одиниці відстані"><option value="km">КМ</option><option value="mi">МИЛІ</option></select>
+    </nav>
+  </div>
+</header>
+
+<main id="home" class="scr">
+<style>
+.hero{background:linear-gradient(180deg,var(--sky1),var(--sky2) 75%);padding:26px 0 50px}
+.hero .wrap{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:30px;align-items:center}
+.eyebrow{font-size:13px;font-weight:800;color:var(--teal);margin:0 0 8px}
+.hero h1{font-size:clamp(36px,5vw,56px)}
+.hero .lead{font-size:18px;color:var(--mut);margin:0 0 20px;max-width:30em}
+.panel{padding:14px;margin-bottom:14px}
+.panel>p{margin:2px 6px 10px;font-size:12px;font-weight:800;color:var(--mut)}
+.big{display:grid;grid-template-columns:64px minmax(0,1fr) auto;gap:14px;align-items:center;background:var(--solid);border-radius:16px;padding:14px}
+.big h3{font-size:22px;margin:0}
+.big span{color:var(--mut);font-size:14px}
+@media(max-width:1100px){.big{grid-template-columns:64px minmax(0,1fr)}.big .btn{grid-column:1/-1}}
+.rows2{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,200px),1fr));gap:10px;margin-top:10px}
+.tile{display:grid;grid-template-columns:48px minmax(0,1fr);gap:12px;align-items:center;text-align:left;background:var(--solid);border:0;border-radius:16px;padding:12px;cursor:pointer;color:var(--ink);min-height:72px}
+.tile:hover{box-shadow:0 0 0 2px var(--teal) inset}
+.tile b{font-family:Rubik,sans-serif;font-size:17px;display:block;line-height:1.15}
+.tile span{color:var(--mut);font-size:13px;line-height:1.3;display:block}
+.ico{width:48px;height:48px;border-radius:14px;display:grid;place-items:center}
+.tabs{display:flex;background:var(--line);border-radius:14px;padding:4px;gap:4px}
+.tabs button{flex:1;min-height:42px;border:0;border-radius:11px;background:none;color:var(--ink);font-family:Rubik,sans-serif;font-weight:700;cursor:pointer}
+.tabs button[aria-selected=true]{background:var(--solid);box-shadow:0 1px 4px #0002}
+.globe{width:100%;height:auto;max-height:520px;display:block}
+.globe .spin{animation:sp 60s linear infinite;transform-origin:260px 260px}
+@keyframes sp{to{transform:rotate(1turn)}}
+@media(max-width:860px){.hero .wrap{grid-template-columns:minmax(0,1fr)}.globe{max-height:300px;order:-1}}
+</style>
+<section class="hero" id="play">
+  <div class="wrap">
+    <div>
+      <p class="eyebrow">Безкоштовна відкрита браузерна гра</p>
+      <h1>Грай у хованки по всьому світу.</h1>
+      <p class="lead">Ховайся будь-де на планеті. Шукай друзів за підказками у Street View. Без акаунта, без реклами, без ключів.</p>
+
+      <div class="card panel">
+        <p>З друзями онлайн</p>
+        <div class="big">
+          <div class="ico" style="background:#ffe7dd;width:64px;height:64px"><svg width="40" height="40" viewBox="0 0 40 40" aria-hidden="true"><rect x="4" y="8" width="32" height="26" rx="5" fill="#13a09a"/><path d="M4 18l12-6 10 6 10-6v8l-10 6-10-6-12 6z" fill="#7fd3cf"/><path d="M20 30s-7-7-7-12a7 7 0 0 1 14 0c0 5-7 12-7 12z" fill="#ff6a3d"/><circle cx="20" cy="18" r="2.6" fill="#fff"/></svg></div>
+          <div><h3>Класичні хованки</h3><span>По черзі ховаєтесь, решта шукає</span></div>
+          <button class="btn" data-a="host-classic">Створити кімнату</button>
+        </div>
+        <div class="rows2">
+          <button class="tile" data-a="host-all"><span class="ico" style="background:#dff4f2"><svg width="30" height="30" viewBox="0 0 30 36" aria-hidden="true"><path d="M15 35C15 35 2 21 2 13a13 13 0 0 1 26 0c0 8-13 22-13 22z" fill="#13a09a"/><circle cx="10.5" cy="13" r="3.4" fill="#fff"/><circle cx="19.5" cy="13" r="3.4" fill="#fff"/></svg></span><span><b>Усі шукають</b><span>Гра ховає місце, всі шукають одночасно</span></span></button>
+          <button class="tile" data-a="join"><span class="ico" style="background:#e6eef5"><svg width="30" height="22" viewBox="0 0 30 22" aria-hidden="true"><rect x="1" y="1" width="28" height="20" rx="5" fill="none" stroke="#10324a" stroke-width="2.4"/><circle cx="9" cy="11" r="2" fill="#10324a"/><circle cx="15" cy="11" r="2" fill="#10324a"/><circle cx="21" cy="11" r="2" fill="#10324a"/></svg></span><span><b>Увійти за кодом</b><span>Друг надіслав тобі код кімнати</span></span></button>
+        </div>
+      </div>
+
+      <div class="card panel">
+        <p style="display:flex;align-items:center;gap:10px;flex-wrap:wrap">Соло <select id="soloreg" aria-label="Регіон для соло" style="width:auto;min-height:38px;margin-left:auto;font-size:14px"></select></p>
+        <div class="rows2" style="margin-top:0">
+          <button class="tile" data-a="quick"><span class="ico" style="background:#ffe7dd"><svg width="26" height="26" viewBox="0 0 26 26" aria-hidden="true"><path d="M8 4l14 9-14 9z" fill="#ff6a3d"/></svg></span><span><b>Швидка гра</b><span>5 місць, до 25 000 очок</span></span></button>
+          <button class="tile" data-a="daily"><span class="ico" style="background:#fff1cc"><svg width="28" height="28" viewBox="0 0 28 28" aria-hidden="true"><rect x="3" y="5" width="22" height="20" rx="4" fill="#f5b400"/><rect x="3" y="5" width="22" height="7" rx="3" fill="#e08e00"/><text x="14" y="23" font-size="10" font-family="Rubik" font-weight="800" text-anchor="middle" fill="#fff" id="dnum">1</text></svg></span><span><b>Щоденне полювання</b><span>Ті самі 5 місць для всіх сьогодні</span></span></button>
+          <button class="tile" data-a="streak"><span class="ico" style="background:#e9e3ff"><svg width="26" height="28" viewBox="0 0 26 28" aria-hidden="true"><path d="M15 1L3 16h9l-2 11 13-16h-9z" fill="#6b4ce6"/></svg></span><span><b>Серія</b><span>Знаходь місця поспіль, точність росте</span></span></button>
+        </div>
+      </div>
+    </div>
+
+    <svg class="globe" viewBox="0 0 520 520" role="img" aria-label="Планета з мітками-схованками, які визирають з різних континентів">
+      <circle cx="260" cy="270" r="215" fill="#10324a" opacity=".12"/>
+      <circle cx="260" cy="260" r="210" fill="#3aa3dc"/>
+      <g class="spin">
+        <path d="M150 120c40-30 90-25 110 5s-10 55-40 60-30 40-60 35-55-30-40-60 0-25 30-40z" fill="#7cc76a"/>
+        <path d="M300 150c35-15 80 0 95 30s5 60-25 70-60-5-75-30-25-55 5-70z" fill="#7cc76a"/>
+        <path d="M200 280c30-10 60 10 65 40s-10 70-40 85-45-20-50-50-5-65 25-75z" fill="#7cc76a"/>
+        <path d="M340 300c25-5 50 10 50 35s-25 35-45 30-30-60-5-65z" fill="#7cc76a"/>
+        <path d="M95 250c15-10 35 0 35 20s-20 30-35 20-15-30 0-40z" fill="#7cc76a"/>
+        <path d="M170 130c10-8 30-6 35 6M320 175c12-6 30 0 36 10M215 300c10-4 25 2 28 12" stroke="#5aa94b" stroke-width="6" fill="none" stroke-linecap="round"/>
+      </g>
+      <circle cx="260" cy="260" r="210" fill="none" stroke="#fff" stroke-opacity=".5" stroke-width="4"/>
+      <path d="M95 175A210 210 0 0 1 200 70" stroke="#fff" stroke-opacity=".55" stroke-width="10" fill="none" stroke-linecap="round"/>
+      <path d="M190 200C230 160 300 170 330 215S380 300 330 330" stroke="#fff" stroke-width="5" stroke-dasharray="2 13" stroke-linecap="round" fill="none"/>
+      <g transform="translate(160 140)"><path d="M22 58C22 58 2 36 2 22a20 20 0 0 1 40 0c0 14-20 36-20 36z" fill="#ff6a3d" stroke="#fff" stroke-width="3"/><circle cx="15" cy="21" r="6" fill="#fff"/><circle cx="29" cy="21" r="6" fill="#fff"/><circle cx="17" cy="22" r="2.8" fill="#10324a"/><circle cx="31" cy="22" r="2.8" fill="#10324a"/></g>
+      <g transform="translate(310 290)"><path d="M22 58C22 58 2 36 2 22a20 20 0 0 1 40 0c0 14-20 36-20 36z" fill="#13a09a" stroke="#fff" stroke-width="3"/><circle cx="15" cy="21" r="6" fill="#fff"/><circle cx="29" cy="21" r="6" fill="#fff"/><circle cx="13" cy="20" r="2.8" fill="#10324a"/><circle cx="27" cy="20" r="2.8" fill="#10324a"/></g>
+      <g transform="translate(372 118)"><circle cx="40" cy="40" r="34" fill="#ffffff44" stroke="#10324a" stroke-width="10"/><rect x="66" y="64" width="16" height="48" rx="8" fill="#10324a" transform="rotate(-40 74 88)"/></g>
+      <g fill="#fff"><circle cx="70" cy="70" r="4"/><circle cx="470" cy="420" r="5"/><circle cx="450" cy="90" r="3"/><circle cx="55" cy="430" r="3"/></g>
+    </svg>
+  </div>
+</section>
+
+<style>
+.how{padding:56px 0}
+.steps{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,250px),1fr));gap:18px;margin-top:22px}
+.steps div{padding:22px}
+.steps b{display:inline-grid;place-items:center;width:44px;height:44px;border-radius:50%;background:var(--teal);color:#fff;font-family:Rubik,sans-serif;font-size:18px;margin-bottom:12px}
+.steps p{margin:0;color:var(--mut)}
+.bests{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,190px),1fr));gap:14px;margin-top:22px}
+.bests div{padding:18px}
+.bests b{display:block;font-family:Rubik,sans-serif;font-size:32px;line-height:1.1}
+.bests span{color:var(--mut);font-size:14px}
+.faq{margin-top:22px;display:flex;flex-direction:column;gap:10px}
+.faq details{padding:14px 18px}
+.faq summary{cursor:pointer;font-family:Rubik,sans-serif;font-weight:700;min-height:28px}
+.faq p{color:var(--mut);margin:.6em 0 0}
+footer{background:#10324a;color:#cfe2ee;padding:30px 0;margin-top:40px;font-size:14px}
+footer b{color:#fff;font-family:Rubik,sans-serif}
+</style>
+<section class="how wrap" id="how">
+  <p class="eyebrow">Як грати</p>
+  <h2>Готові чи ні — шукаємо!</h2>
+  <div class="steps">
+    <div class="card"><b>1</b><h3>Обери схованку</h3><p>Клацни будь-де на карті світу. Гра знайде найближчу панораму Street View — там ти й сховаєшся.</p></div>
+    <div class="card"><b>2</b><h3>Знайди інших</h3><p>Опинившись у чужій схованці, шукай підказки: вивіски, мову, дороги, природу. Постав мітку на мінікарті.</p></div>
+    <div class="card"><b>3</b><h3>Ближче — більше очок</h3><p>До 5000 очок за раунд. Той, хто ховається, отримує бонус, якщо його не знайшли. Перемагає найбільший рахунок.</p></div>
+  </div>
+
+  <h2 style="margin-top:50px">Твої рекорди</h2>
+  <div class="bests" id="bests"></div>
+
+  <h2 style="margin-top:50px">Питання</h2>
+  <div class="faq">
+    <details class="card"><summary>Чи це безкоштовно?</summary><p>Так, повністю. Гра відкрита, без реклами, акаунтів і платних кімнат.</p></details>
+    <details class="card"><summary>Як грати з друзями?</summary><p>Натисни «Створити кімнату», надішли друзям п'ятизначний код (або посилання), і вони введуть його через «Увійти за кодом». Ти — ведучий: налаштовуєш правила й запускаєш гру. Вкладку ведучого не закривай до кінця гри.</p></details>
+    <details class="card"><summary>Скільки гравців може бути в кімнаті?</summary><p>Без жорсткого ліміту — з'єднання йдуть напряму між браузерами. Комфортно — до 10–12 гравців.</p></details>
+    <details class="card"><summary>Що потрібно, щоб це працювало?</summary><p>Лише сучасний браузер та інтернет. Карти й панорами — від Google, з'єднання між гравцями — через WebRTC (PeerJS). Найкраще відкривати гру за https-адресою, наприклад з GitHub Pages.</p></details>
+  </div>
+</section>
+<footer><div class="wrap"><b>Open Hide and Seek</b> — відкрита гра в хованки на мапі. by d7main (Demian Zaiats) · Карти й панорами © Google · Мультиплеєр: PeerJS</div></footer>
+</main>
+
+<style>
+.page{padding:36px 0 60px;background:linear-gradient(180deg,var(--sky1),var(--bg) 320px);min-height:calc(100vh - 62px)}
+.page .wrap{max-width:720px}
+.code{font-family:Rubik,sans-serif;font-weight:800;font-size:clamp(44px,10vw,72px);letter-spacing:.12em;line-height:1;margin:6px 0 12px}
+.lob{padding:22px;margin-bottom:16px}
+.prow{display:flex;gap:8px;flex-wrap:wrap}
+.prow input{flex:1 1 220px}
+.plist{display:flex;flex-direction:column;gap:8px;margin:10px 0 0;padding:0;list-style:none}
+.plist li{display:flex;align-items:center;gap:10px;background:var(--solid);border-radius:12px;padding:10px 14px}
+.plist .av{width:30px;height:30px;border-radius:50%;display:grid;place-items:center;color:#fff;font-family:Rubik,sans-serif;font-size:14px;flex:none}
+.plist em{margin-left:auto;font-style:normal;color:var(--mut);font-size:14px}
+.plist li.off{opacity:.5}
+.plist .kick{min-width:36px;min-height:36px;border:0;border-radius:10px;background:var(--line);color:var(--ink);cursor:pointer;font-weight:800}
+.sets{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,190px),1fr));gap:12px}
+.field{display:flex;flex-direction:column;gap:6px}
+.field>span{font-weight:800;font-size:14px}
+.actions{display:flex;gap:10px;flex-wrap:wrap;margin-top:18px}
+</style>
+<section id="lobby" class="scr page" hidden>
+  <div class="wrap">
+    <div class="card lob">
+      <p class="eyebrow" id="lb-mode"></p>
+      <p style="margin:0">Код кімнати</p>
+      <div class="code" id="lb-code"></div>
+      <div class="prow"><button class="btn alt" id="lb-ccode">Копіювати код</button><button class="btn alt" id="lb-clink">Копіювати посилання</button></div>
+    </div>
+    <div class="card lob">
+      <h3>Гравці <span id="lb-n" class="note"></span></h3>
+      <ul class="plist" id="lb-pl"></ul>
+    </div>
+    <div class="card lob">
+      <h3>Правила</h3>
+      <div class="sets">
+        <label class="field"><span>Регіон</span><select id="lb-reg"></select></label>
+        <label class="field"><span id="lb-rl">Раунди</span><select id="lb-rnd"></select></label>
+        <label class="field"><span>Час на пошук</span><select id="lb-tm"><option value="60">1 хвилина</option><option value="90">1,5 хвилини</option><option value="120">2 хвилини</option><option value="180">3 хвилини</option><option value="300">5 хвилин</option><option value="0">Без обмежень</option></select></label>
+        <label class="field"><span>Автоперехід до наступного раунду</span><select id="lb-auto"><option value="0">Вимкнено</option><option value="10">Через 10 с</option><option value="20">Через 20 с</option><option value="30">Через 30 с</option></select></label>
+      </div>
+      <p class="note" id="lb-who"></p>
+      <div class="actions"><button class="btn" id="lb-go">Почати гру</button><button class="btn alt" data-leave>Вийти з кімнати</button></div>
+    </div>
+  </div>
+</section>
+
+<style>
+#wait{display:grid;place-items:center;text-align:center;padding:24px}
+#wait .card{padding:32px;max-width:560px;width:100%}
+#wait h2{font-size:clamp(30px,5vw,44px)}
+.peek{width:120px;height:auto;margin:0 auto 10px;display:block}
+.peek .e{animation:lk 3s ease-in-out infinite}
+@keyframes lk{0%,40%{transform:translateX(0)}50%,90%{transform:translateX(4px)}}
+</style>
+<section id="wait" class="scr page" hidden>
+  <div class="card">
+    <svg class="peek" viewBox="0 0 120 90" aria-hidden="true"><rect x="0" y="40" width="120" height="50" rx="12" fill="#13a09a"/><path d="M60 62S36 40 36 26a24 24 0 0 1 48 0c0 14-24 36-24 36z" fill="#ff6a3d"/><rect x="0" y="48" width="120" height="42" rx="10" fill="#13a09a"/><g class="e"><circle cx="51" cy="24" r="7" fill="#fff"/><circle cx="69" cy="24" r="7" fill="#fff"/><circle cx="52" cy="25" r="3.2" fill="#10324a"/><circle cx="70" cy="25" r="3.2" fill="#10324a"/></g></svg>
+    <h2 id="wt-t"></h2>
+    <p id="wt-s" class="note" style="font-size:16px"></p>
+    <ul class="plist" id="wt-pl" style="text-align:left"></ul>
+    <div class="actions" style="justify-content:center"><button class="btn alt" data-quit>Вийти</button></div>
+  </div>
+</section>
+
+<style>
+.full{position:fixed;inset:0;z-index:50;background:#10324a}
+#hide{display:grid;grid-template-columns:minmax(0,1fr) 380px}
+#hm{height:100%}
+#hp{background:var(--bg);padding:18px;display:flex;flex-direction:column;gap:12px;overflow:auto}
+#hpano{height:250px;border-radius:14px;background:var(--line);flex:none;overflow:hidden}
+#hp h3{font-size:24px;margin:0}
+#hinfo{color:var(--mut);margin:0}
+@media(max-width:820px){#hide{grid-template-columns:minmax(0,1fr);grid-template-rows:minmax(0,1fr) auto}#hpano{height:170px}#hp{max-height:60vh}}
+</style>
+<section id="hide" class="scr full" hidden>
+  <div id="hm"></div>
+  <div id="hp">
+    <h3 id="h-title">Обери схованку</h3>
+    <p id="hinfo"></p>
+    <label class="chk" style="display:flex;align-items:center;gap:10px;min-height:44px;font-weight:700"><input type="checkbox" id="h-cov" checked style="width:22px;height:22px;accent-color:#2d7ff9"> Показувати, де є Street View <span style="display:inline-block;width:26px;height:5px;border-radius:3px;background:#4f8cf7;margin-left:auto"></span></label>
+    <div id="hpano"></div>
+    <label class="field"><span>Куди дивляться шукачі на старті</span><select id="h-dir"><option value="0">Північ</option><option value="45">Північний схід</option><option value="90">Схід</option><option value="135">Південний схід</option><option value="180">Південь</option><option value="225">Південний захід</option><option value="270">Захід</option><option value="315">Північний захід</option></select></label>
+    <div class="actions" style="margin-top:0"><button class="btn" id="h-ok" disabled>Сховатися тут</button><button class="btn alt" id="h-rand">Випадкове місце</button></div>
+    <button class="btn alt" data-quit>Вийти</button>
+  </div>
+</section>
+
+<style>
+#pano{position:absolute;inset:0}
+#pano iframe{border:0;width:100%;height:100%;display:block}
+.hud{position:absolute;top:0;left:0;right:0;min-height:76px;padding:12px;background:#10324a;display:flex;gap:8px;flex-wrap:wrap;align-items:center;z-index:2}
+.tag{background:#ffffff1a;color:#fff;border-radius:12px;padding:8px 14px;font-family:Rubik,sans-serif;font-weight:700;min-height:44px;display:flex;align-items:center}
+.tag.o{background:var(--or)}
+#tmr.low{background:#e11d48}
+.hud .sp{flex:1}
+.hud .btn.alt{background:#ffffff1a;color:#fff;box-shadow:none}
+#mm{position:absolute;right:12px;bottom:26px;z-index:3;width:300px;display:flex;flex-direction:column;gap:8px;transition:width .15s}
+#mm{align-items:stretch}
+#mm-map{width:100%;height:200px;border-radius:16px;border:3px solid #fff;box-shadow:0 6px 20px #0006;transition:height .15s}
+#mm.big{width:min(640px,calc(100vw - 24px))}
+#mm.big #mm-map{height:min(440px,56vh)}
+#mm .r{display:flex;gap:8px}
+#mm .r .btn:first-child{flex:1}
+#sk-wait{position:absolute;inset:76px 0 0;z-index:4;background:#10324acc;display:grid;place-items:center;padding:20px}
+#sk-wait .card{padding:26px;max-width:460px;width:100%;text-align:center}
+@media(max-width:600px){#mm{width:calc(100vw - 24px);bottom:12px}#mm-map{height:150px}.hud{min-height:68px}}
+</style>
+<section id="seek" class="scr full" hidden>
+  <div id="pano"></div>
+  <div class="hud">
+    <span class="tag o" id="sk-who"></span>
+    <span class="tag" id="sk-round"></span>
+    <span class="tag" id="tmr" hidden></span>
+    <span class="sp"></span>
+    <button class="btn alt" id="sk-start">На старт</button>
+    <button class="btn alt" data-quit>Вийти</button>
+  </div>
+  <div id="mm">
+    <div id="mm-map"></div>
+    <div class="r"><button class="btn" id="sk-go" disabled>Постав мітку</button><button class="btn dk" id="mm-size">Більше</button></div>
+  </div>
+  <div id="sk-wait" hidden><div class="card"><h3>Відповідь прийнято</h3><p class="note" id="sk-wt" style="font-size:16px"></p></div></div>
+</section>
+
+<style>
+#res{display:grid;grid-template-rows:minmax(0,1fr) auto}
+#rm{height:100%}
+#rp{background:var(--bg);padding:18px 0 22px;max-height:54vh;overflow:auto}
+#rp h3{font-size:30px;margin:0 0 4px}
+.rows{display:flex;flex-direction:column;gap:8px;margin:14px 0}
+.rw{display:grid;grid-template-columns:14px minmax(0,1fr) auto;gap:12px;align-items:center}
+.rw .dot{width:14px;height:14px;border-radius:50%}
+.rw .bar{height:8px;border-radius:4px;background:var(--line);margin-top:4px;overflow:hidden}
+.rw .bar i{display:block;height:100%;background:var(--or)}
+.rw b{font-family:Rubik,sans-serif;font-size:22px}
+.sb{display:flex;flex-direction:column;gap:6px;margin-bottom:14px}
+.sb div{display:grid;grid-template-columns:28px 14px minmax(0,1fr) auto auto;gap:10px;align-items:center;background:var(--solid);border-radius:12px;padding:8px 12px}
+.sb i{width:14px;height:14px;border-radius:50%}
+.sb b{font-family:Rubik,sans-serif;font-size:18px}
+.sb em{font-style:normal;color:var(--teal);font-weight:800;font-size:14px;min-width:56px;text-align:right}
+.pin span{display:block;width:22px;height:22px;border-radius:50%;border:3px solid #fff;box-shadow:0 1px 6px #0007}
+.flag{filter:drop-shadow(0 2px 4px #0008)}
+</style>
+<section id="res" class="scr full" hidden>
+  <div id="rm"></div>
+  <div id="rp"><div class="wrap">
+    <h3 id="rs-t"></h3><p class="note" id="rs-s" style="margin:0"></p>
+    <div class="rows" id="rs-rows"></div>
+    <p id="rs-x" style="margin:0 0 12px"></p>
+    <div id="rs-bw" hidden><h3 style="font-size:20px;margin:6px 0 8px">Загальний рахунок</h3><div id="rs-board" class="sb"></div></div>
+    <div class="actions" style="margin-top:0"><button class="btn" id="rs-next">Далі</button><span class="note" id="rs-w" style="align-self:center"></span><button class="btn alt" data-quit>Вийти</button></div>
+  </div></div>
+</section>
+
+<style>
+#fin h2{font-size:clamp(36px,6vw,60px)}
+.board{display:flex;flex-direction:column;gap:10px;margin:22px 0}
+.board div{display:grid;grid-template-columns:40px minmax(0,1fr) auto;align-items:center;gap:12px;padding:14px 18px;border-radius:16px;background:var(--solid);font-size:19px}
+.board div:first-child{background:var(--or);color:#fff}
+.board b{font-family:Rubik,sans-serif;font-size:26px}
+</style>
+<section id="fin" class="scr page" hidden>
+  <div class="wrap">
+    <h2 id="fn-t"></h2>
+    <p class="note" id="fn-s" style="font-size:16px"></p>
+    <div class="board" id="fn-b"></div>
+    <div class="prow" id="fn-share-row"><input type="text" id="fn-share" readonly aria-label="Текст, щоб поділитися"><button class="btn alt" id="fn-copy">Копіювати</button></div>
+    <div class="actions"><button class="btn" id="fn-again">Ще раз</button><button class="btn alt" data-quit>На головну</button></div>
+  </div>
+</section>
+
+<style>
+#busy{position:fixed;inset:0;z-index:90;background:#10324acc;color:#fff;display:grid;place-items:center;font-family:Rubik,sans-serif;font-size:20px}
+#busy div{display:flex;flex-direction:column;align-items:center;gap:16px}
+#busy i{width:46px;height:46px;border-radius:50%;border:5px solid #ffffff33;border-top-color:var(--or);animation:sp .8s linear infinite}
+#toast{position:fixed;left:50%;bottom:24px;transform:translateX(-50%);z-index:95;background:#10324a;color:#fff;padding:12px 20px;border-radius:14px;max-width:calc(100vw - 32px);opacity:0;pointer-events:none;transition:opacity .2s}
+#toast.on{opacity:1}
+dialog{border:0;border-radius:22px;padding:24px;max-width:min(480px,calc(100vw - 24px));width:100%;background:var(--bg);color:var(--ink)}
+dialog::backdrop{background:#10324aaa}
+dialog h3{font-size:26px}
+dialog .field{margin:14px 0}
+</style>
+<div id="busy" hidden><div><i></i><span id="busy-t">Завантаження…</span></div></div>
+<div id="toast" role="status"></div>
+<style>
+#net{position:fixed;top:0;left:0;right:0;z-index:97;background:#e11d48;color:#fff;text-align:center;padding:10px 16px;font-family:Rubik,sans-serif;font-weight:700}
+#chat{position:fixed;left:12px;bottom:12px;z-index:60;display:flex;flex-direction:column-reverse;align-items:flex-start;gap:8px}
+body.in-full #chat{bottom:auto;top:92px;flex-direction:column}
+#ch-btn{position:relative}
+#ch-n{position:absolute;top:-6px;right:-6px;min-width:22px;height:22px;border-radius:11px;background:#e11d48;color:#fff;font-size:12px;display:grid;place-items:center;padding:0 6px}
+#ch-box{width:min(340px,calc(100vw - 24px));padding:12px}
+#ch-log{height:200px;overflow:auto;display:flex;flex-direction:column;gap:6px;margin-bottom:10px;font-size:15px;overflow-wrap:anywhere}
+#ch-log p{margin:auto 0;color:var(--mut);text-align:center}
+#ch-f input{flex:1 1 150px}
+</style>
+<div id="net" hidden role="alert"></div>
+<div id="chat" hidden>
+  <button class="btn dk" id="ch-btn" aria-expanded="false">Чат<span id="ch-n" hidden></span></button>
+  <div id="ch-box" class="card" hidden>
+    <div id="ch-log" aria-live="polite"></div>
+    <form id="ch-f" class="prow"><input type="text" id="ch-in" maxlength="200" autocomplete="off" placeholder="Напиши повідомлення…" aria-label="Повідомлення"><button class="btn">Надіслати</button></form>
+  </div>
+</div>
+<dialog id="dlg">
+  <form id="dlg-f">
+    <h3 id="dlg-t"></h3>
+    <label class="field"><span>Твоє ім'я</span><input type="text" id="dlg-name" maxlength="20" required autocomplete="nickname"></label>
+    <label class="field" id="dlg-cf"><span>Код кімнати</span><input type="text" id="dlg-code" maxlength="40" autocomplete="off" spellcheck="false" style="text-transform:uppercase;letter-spacing:.15em;font-family:Rubik,sans-serif"></label>
+    <div class="actions"><button class="btn" id="dlg-ok">Далі</button><button class="btn alt" type="button" id="dlg-x">Скасувати</button></div>
+  </form>
+</dialog>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/peerjs/1.5.4/peerjs.min.js"></script>
+<script>
+{
+const $=s=>document.querySelector(s), $$=s=>[...document.querySelectorAll(s)];
+const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const LS='ohs_v1';
+const S={name:'',units:'km',timer:0,region:'world',best:{},daily:{}};
+try{ Object.assign(S, JSON.parse(localStorage.getItem(LS)||'{}')); }catch(e){}
+const save=()=>{ try{ localStorage.setItem(LS, JSON.stringify(S)); }catch(e){} };
+
+/* ===== Мови: українська (джерело), англійська, німецька ===== */
+const I18N={"en":{"Open Hide and Seek — безкоштовна відкрита гра в хованки на мапі світу. Ховайся будь-де, друзі шукають тебе у Street View. Кімнати за кодом, без акаунта й без ключів API.":"Open Hide and Seek — a free, open hide-and-seek game on the world map. Hide anywhere, your friends look for you in Street View. Rooms by code, no account and no API keys.","Open Hide and Seek — на головну":"Open Hide and Seek — home","Грати":"Play","Як грати":"How to play","Одиниці відстані":"Distance units","КМ":"KM","МИЛІ":"MILES","Мова":"Language","Безкоштовна відкрита браузерна гра":"Free open browser game","Грай у хованки по всьому світу.":"Play hide and seek all over the world.","Ховайся будь-де на планеті. Шукай друзів за підказками у Street View. Без акаунта, без реклами, без ключів.":"Hide anywhere on the planet. Find your friends by the clues in Street View. No account, no ads, no keys.","З друзями онлайн":"Online with friends","Класичні хованки":"Classic hide and seek","По черзі ховаєтесь, решта шукає":"Take turns hiding, everyone else seeks","Створити кімнату":"Create a room","Усі шукають":"Everyone seeks","Гра ховає місце, всі шукають одночасно":"The game hides a spot, everyone seeks at once","Увійти за кодом":"Join with a code","Друг надіслав тобі код кімнати":"A friend sent you a room code","Соло":"Solo","Регіон для соло":"Region for solo","Швидка гра":"Quick game","5 місць, до 25 000 очок":"5 places, up to 25,000 points","Щоденне полювання":"Daily hunt","Ті самі 5 місць для всіх сьогодні":"The same 5 places for everyone today","Серія":"Streak","Знаходь місця поспіль, точність росте":"Find places in a row, accuracy goes up","Планета з мітками-схованками, які визирають з різних континентів":"A planet with hiding pins peeking out from different continents","Готові чи ні — шукаємо!":"Ready or not, here we come!","Обери схованку":"Pick your hiding spot","Клацни будь-де на карті світу. Гра знайде найближчу панораму Street View — там ти й сховаєшся.":"Click anywhere on the world map. The game finds the nearest Street View panorama — that's where you hide.","Знайди інших":"Find the others","Опинившись у чужій схованці, шукай підказки: вивіски, мову, дороги, природу. Постав мітку на мінікарті.":"Once you land in someone's hiding spot, look for clues: signs, language, roads, nature. Place a pin on the minimap.","Ближче — більше очок":"Closer means more points","До 5000 очок за раунд. Той, хто ховається, отримує бонус, якщо його не знайшли. Перемагає найбільший рахунок.":"Up to 5,000 points per round. The hider gets a bonus if nobody finds them. Highest score wins.","Твої рекорди":"Your records","Питання":"FAQ","Чи це безкоштовно?":"Is it free?","Так, повністю. Гра відкрита, без реклами, акаунтів і платних кімнат.":"Yes, completely. The game is open, with no ads, accounts or paid rooms.","Як грати з друзями?":"How do I play with friends?","Натисни «Створити кімнату», надішли друзям п'ятизначний код (або посилання), і вони введуть його через «Увійти за кодом». Ти — ведучий: налаштовуєш правила й запускаєш гру. Вкладку ведучого не закривай до кінця гри.":"Click “Create a room”, send your friends the five-character code (or the link), and they enter it under “Join with a code”. You are the host: you set the rules and start the game. Keep the host's tab open until the game ends.","Скільки гравців може бути в кімнаті?":"How many players can be in a room?","Без жорсткого ліміту — з'єднання йдуть напряму між браузерами. Комфортно — до 10–12 гравців.":"There's no hard limit — connections go directly between browsers. Up to 10–12 players works comfortably.","Що потрібно, щоб це працювало?":"What do I need for it to work?","Лише сучасний браузер та інтернет. Карти й панорами — від Google, з'єднання між гравцями — через WebRTC (PeerJS). Найкраще відкривати гру за https-адресою, наприклад з GitHub Pages.":"Just a modern browser and internet. Maps and panoramas come from Google, connections between players use WebRTC (PeerJS). It works best from an https address, for example GitHub Pages.","— відкрита гра в хованки на мапі. by d7main (Demian Zaiats) · Карти й панорами © Google · Мультиплеєр: PeerJS":"— an open hide-and-seek game on the map. by d7main (Demian Zaiats) · Maps and panoramas © Google · Multiplayer: PeerJS","Код кімнати":"Room code","Копіювати код":"Copy code","Копіювати посилання":"Copy link","Гравці":"Players","Правила":"Rules","Регіон":"Region","Раунди":"Rounds","Час на пошук":"Time to search","1 хвилина":"1 minute","1,5 хвилини":"1.5 minutes","2 хвилини":"2 minutes","3 хвилини":"3 minutes","5 хвилин":"5 minutes","Без обмежень":"No limit","Почати гру":"Start game","Вийти з кімнати":"Leave room","Вийти":"Leave","Показувати, де є Street View":"Show where Street View is","Куди дивляться шукачі на старті":"Where seekers look at the start","Північ":"North","Північний схід":"North-east","Схід":"East","Південний схід":"South-east","Південь":"South","Південний захід":"South-west","Захід":"West","Північний захід":"North-west","Сховатися тут":"Hide here","Випадкове місце":"Random spot","На старт":"Back to start","Постав мітку":"Place a pin","Більше":"Bigger","Менше":"Smaller","Відповідь прийнято":"Guess submitted","Далі":"Next","Текст, щоб поділитися":"Text to share","Копіювати":"Copy","Ще раз":"Play again","На головну":"Home","Завантаження…":"Loading…","Твоє ім'я":"Your name","Код кімнати ":"Room code","Скасувати":"Cancel","Увесь світ":"Whole world","Європа":"Europe","США":"USA","Україна":"Ukraine","Чехія":"Czechia","Прага":"Prague","Київ":"Kyiv","Львів":"Lviv","Ліберець":"Liberec","Не вдалося знайти панораму — спробуй ще раз":"Couldn't find a panorama — try again","Панорама Street View":"Street View panorama","Клацни на блакитну лінію на карті — там є Street View. Гра візьме найближчу панораму.":"Click a blue line on the map — that's where Street View is. The game takes the nearest panorama.","Ось що побачать шукачі. Обери напрямок погляду й підтверди. Не подобається — клацни деінде.":"This is what seekers will see. Pick the view direction and confirm. Don't like it? Click somewhere else.","Шукаю панораму поруч…":"Looking for a nearby panorama…","Тут немає Street View. Клацни ближче до дороги або збільш карту.":"No Street View here. Click closer to a road or zoom in.","Шукаю випадкове місце…":"Looking for a random spot…","Вгадати":"Guess","Час вийшов — мітку прийнято":"Time's up — your pin was submitted","Час вийшов":"Time's up","Щось пішло не так":"Something went wrong","Ти":"You","Ховаюся…":"Hiding…","Раунд {0} з {1}":"Round {0} of {1}","Майже в яблучко!":"Almost spot on!","Непогано!":"Not bad!","Далеченько…":"Quite far…","Разом: {0} з {1}":"Total: {0} of {1}","Наступний раунд":"Next round","Підсумок":"Results","{0} очок":"{0} points","новий рекорд!":"new record!","Я набрав {0} з 25 000 в Open Hide and Seek ({1})":"I scored {0} of 25,000 in Open Hide and Seek ({1})","Сьогодні вже зіграно":"Already played today","Повертайся завтра по нові 5 місць.":"Come back tomorrow for 5 new places.","Щоденне полювання {0}: {1} з 25 000 в Open Hide and Seek":"Daily hunt {0}: {1} of 25,000 in Open Hide and Seek","Щоденне":"Daily","Місце {0} з {1}":"Place {0} of {1}","Разом: {0}":"Total: {0}","Наступне місце":"Next place","Серія: {0}":"Streak: {0}","Ціль: ближче ніж {0}":"Goal: closer than {0}","Знайдено! Серія: {0}":"Found! Streak: {0}","Серію завершено":"Streak over","Наступна ціль: ближче ніж {0}":"Next goal: closer than {0}","Треба було ближче ніж {0}":"You needed to be closer than {0}","Моя серія в Open Hide and Seek ({0}): {1}":"My streak in Open Hide and Seek ({0}): {1}","Не завантажився PeerJS — перевір інтернет":"PeerJS didn't load — check your internet","Сервер з'єднань не відповідає":"The connection server isn't responding","Кімнату не знайдено — перевір код":"Room not found — check the code","Проблема з мережею":"Network problem","Створюю кімнату…":"Creating room…","Не вдалося створити кімнату":"Couldn't create the room","Під'єднуюся до кімнати…":"Joining the room…","Кімнату {0} не знайдено":"Room {0} not found","Кімната не відповідає":"The room isn't responding","Ведучий закрив кімнату":"The host closed the room","Не вдалося під'єднатися":"Couldn't connect","{0} приєднався":"{0} joined","{0} вийшов":"{0} left","Для класики потрібно щонайменше двоє гравців":"Classic needs at least two players","Не вдалося знайти місце":"Couldn't find a place","Гравець":"Player","Ти ховаєшся!":"You're hiding!","Схованку обрано":"Hiding spot chosen","Чекаємо, поки інші завантажаться…":"Waiting for the others to load…","{0} ховається…":"{0} is hiding…","Не підглядай!":"No peeking!","ховається":"hiding","Гра ховає місце…":"The game is hiding a spot…","вгадав":"guessed","шукає…":"searching…","Тебе шукають!":"They're looking for you!","Дивись, хто вже поставив мітку.":"See who has already placed a pin.","Шукаємо: {0}":"Seeking: {0}","Ще шукають: {0}":"Still searching: {0}","Усі відповіли":"Everyone has guessed","Схованка: {0}":"Hiding spot: {0}","Ось де це було":"Here's where it was","{0} отримує {1} бонусних очок за те, наскільки добре сховався.":"{0} gets {1} bonus points for hiding so well.","Чекаємо на ведучого…":"Waiting for the host…","Переміг {0}":"{0} wins","ведучий":"host","ти":"you","Скільки разів ховається кожен":"How many times each player hides","Кожен ховається 1 раз":"Everyone hides once","Кожен ховається 2 рази":"Everyone hides twice","Кожен ховається 3 рази":"Everyone hides 3 times","{0} раундів":"{0} rounds","Надішли код друзям — для класики потрібно щонайменше двоє.":"Send the code to your friends — classic needs at least two players.","Коли всі зайдуть — тисни «Почати гру».":"When everyone's in, press “Start game”.","Правила обирає ведучий. Чекаємо, поки він почне гру…":"The host sets the rules. Waiting for the host to start…","з 25 000":"of 25,000","місць поспіль":"places in a row","Щоденне сьогодні":"Daily today","Найкраще щоденне":"Best daily","Введи ім'я":"Enter your name","Код — 5 символів":"The code is 5 characters","Спершу вийди з гри":"Leave the game first","Щоб вийти, натисни «Вийти»":"To leave, press “Leave”","Увійти до кімнати {0}":"Join room {0}","Скопійовано":"Copied","Не вдалося скопіювати":"Couldn't copy","без відповіді":"no guess","м":"m","км":"km","миль":"mi","фт":"ft","Далі ":"Next","{0} повернувся":"{0} is back","{0} відключився":"{0} disconnected","Ведучий прибрав тебе з кімнати":"The host removed you from the room","Зв'язок втрачено. Перепідключення… ({0}/6)":"Connection lost. Reconnecting… ({0}/6)","Знову в грі":"Back in the game","Не вдалося повернутися в кімнату":"Couldn't get back into the room","Наступний раунд через {0} с":"Next round in {0} s","Підсумок через {0} с":"Results in {0} s","офлайн":"offline","Прибрати {0}":"Remove {0}","Чат":"Chat","Напиши повідомлення…":"Write a message…","Повідомлення":"Message","Надіслати":"Send","Загальний рахунок":"Overall score","Автоперехід до наступного раунду":"Auto-advance to the next round","Вимкнено":"Off","Через 10 с":"After 10 s","Через 20 с":"After 20 s","Через 30 с":"After 30 s","Твоя черга ховатися":"Your turn to hide","Шукай!":"Seek!","Результати раунду":"Round results","Тут поки тихо. Привітайся!":"It's quiet here. Say hi!"},"de":{"Open Hide and Seek — безкоштовна відкрита гра в хованки на мапі світу. Ховайся будь-де, друзі шукають тебе у Street View. Кімнати за кодом, без акаунта й без ключів API.":"Open Hide and Seek – ein kostenloses, offenes Versteckspiel auf der Weltkarte. Versteck dich irgendwo, deine Freunde suchen dich in Street View. Räume per Code, ohne Konto und ohne API-Schlüssel.","Open Hide and Seek — на головну":"Open Hide and Seek – Startseite","Грати":"Spielen","Як грати":"So wird gespielt","Одиниці відстані":"Entfernungseinheit","КМ":"KM","МИЛІ":"MEILEN","Мова":"Sprache","Безкоштовна відкрита браузерна гра":"Kostenloses offenes Browserspiel","Грай у хованки по всьому світу.":"Spiel Verstecken auf der ganzen Welt.","Ховайся будь-де на планеті. Шукай друзів за підказками у Street View. Без акаунта, без реклами, без ключів.":"Versteck dich irgendwo auf dem Planeten. Finde deine Freunde anhand von Hinweisen in Street View. Ohne Konto, ohne Werbung, ohne Schlüssel.","З друзями онлайн":"Online mit Freunden","Класичні хованки":"Klassisches Verstecken","По черзі ховаєтесь, решта шукає":"Ihr versteckt euch abwechselnd, die anderen suchen","Створити кімнату":"Raum erstellen","Усі шукають":"Alle suchen","Гра ховає місце, всі шукають одночасно":"Das Spiel versteckt einen Ort, alle suchen gleichzeitig","Увійти за кодом":"Mit Code beitreten","Друг надіслав тобі код кімнати":"Ein Freund hat dir einen Raumcode geschickt","Соло":"Solo","Регіон для соло":"Region für Solo","Швидка гра":"Schnelles Spiel","5 місць, до 25 000 очок":"5 Orte, bis zu 25.000 Punkte","Щоденне полювання":"Tägliche Jagd","Ті самі 5 місць для всіх сьогодні":"Heute für alle dieselben 5 Orte","Серія":"Serie","Знаходь місця поспіль, точність росте":"Finde Orte nacheinander, die Genauigkeit steigt","Планета з мітками-схованками, які визирають з різних континентів":"Ein Planet mit Versteck-Pins, die von verschiedenen Kontinenten hervorlugen","Готові чи ні — шукаємо!":"Ob bereit oder nicht – wir suchen!","Обери схованку":"Wähle dein Versteck","Клацни будь-де на карті світу. Гра знайде найближчу панораму Street View — там ти й сховаєшся.":"Klicke irgendwo auf die Weltkarte. Das Spiel findet das nächste Street-View-Panorama – dort versteckst du dich.","Знайди інших":"Finde die anderen","Опинившись у чужій схованці, шукай підказки: вивіски, мову, дороги, природу. Постав мітку на мінікарті.":"Im Versteck eines anderen suchst du nach Hinweisen: Schilder, Sprache, Straßen, Natur. Setze eine Markierung auf der Minikarte.","Ближче — більше очок":"Näher bedeutet mehr Punkte","До 5000 очок за раунд. Той, хто ховається, отримує бонус, якщо його не знайшли. Перемагає найбільший рахунок.":"Bis zu 5.000 Punkte pro Runde. Wer sich versteckt, bekommt einen Bonus, wenn ihn niemand findet. Die höchste Punktzahl gewinnt.","Твої рекорди":"Deine Rekorde","Питання":"Fragen","Чи це безкоштовно?":"Ist es kostenlos?","Так, повністю. Гра відкрита, без реклами, акаунтів і платних кімнат.":"Ja, komplett. Das Spiel ist offen, ohne Werbung, Konten oder kostenpflichtige Räume.","Як грати з друзями?":"Wie spiele ich mit Freunden?","Натисни «Створити кімнату», надішли друзям п'ятизначний код (або посилання), і вони введуть його через «Увійти за кодом». Ти — ведучий: налаштовуєш правила й запускаєш гру. Вкладку ведучого не закривай до кінця гри.":"Klicke auf „Raum erstellen“, schick deinen Freunden den fünfstelligen Code (oder den Link), und sie geben ihn unter „Mit Code beitreten“ ein. Du bist der Host: Du legst die Regeln fest und startest das Spiel. Lass den Tab des Hosts bis zum Spielende offen.","Скільки гравців може бути в кімнаті?":"Wie viele Spieler passen in einen Raum?","Без жорсткого ліміту — з'єднання йдуть напряму між браузерами. Комфортно — до 10–12 гравців.":"Es gibt kein festes Limit – die Verbindungen laufen direkt zwischen den Browsern. Bis zu 10–12 Spieler funktionieren gut.","Що потрібно, щоб це працювало?":"Was brauche ich dafür?","Лише сучасний браузер та інтернет. Карти й панорами — від Google, з'єднання між гравцями — через WebRTC (PeerJS). Найкраще відкривати гру за https-адресою, наприклад з GitHub Pages.":"Nur einen modernen Browser und Internet. Karten und Panoramen kommen von Google, die Verbindung zwischen Spielern läuft über WebRTC (PeerJS). Am besten öffnest du das Spiel über eine https-Adresse, zum Beispiel GitHub Pages.","— відкрита гра в хованки на мапі. by d7main (Demian Zaiats) · Карти й панорами © Google · Мультиплеєр: PeerJS":"– ein offenes Versteckspiel auf der Karte. by d7main (Demian Zaiats) · Karten und Panoramen © Google · Multiplayer: PeerJS","Код кімнати":"Raumcode","Копіювати код":"Code kopieren","Копіювати посилання":"Link kopieren","Гравці":"Spieler","Правила":"Regeln","Регіон":"Region","Раунди":"Runden","Час на пошук":"Suchzeit","1 хвилина":"1 Minute","1,5 хвилини":"1,5 Minuten","2 хвилини":"2 Minuten","3 хвилини":"3 Minuten","5 хвилин":"5 Minuten","Без обмежень":"Unbegrenzt","Почати гру":"Spiel starten","Вийти з кімнати":"Raum verlassen","Вийти":"Verlassen","Показувати, де є Street View":"Zeigen, wo es Street View gibt","Куди дивляться шукачі на старті":"Blickrichtung der Suchenden am Start","Північ":"Norden","Північний схід":"Nordosten","Схід":"Osten","Південний схід":"Südosten","Південь":"Süden","Південний захід":"Südwesten","Захід":"Westen","Північний захід":"Nordwesten","Сховатися тут":"Hier verstecken","Випадкове місце":"Zufälliger Ort","На старт":"Zurück zum Start","Постав мітку":"Pin setzen","Більше":"Größer","Менше":"Kleiner","Відповідь прийнято":"Tipp abgegeben","Далі":"Weiter","Текст, щоб поділитися":"Text zum Teilen","Копіювати":"Kopieren","Ще раз":"Nochmal","На головну":"Startseite","Завантаження…":"Wird geladen…","Твоє ім'я":"Dein Name","Код кімнати ":"Raumcode","Скасувати":"Abbrechen","Увесь світ":"Ganze Welt","Європа":"Europa","США":"USA","Україна":"Ukraine","Чехія":"Tschechien","Прага":"Prag","Київ":"Kyjiw","Львів":"Lwiw","Ліберець":"Liberec","Не вдалося знайти панораму — спробуй ще раз":"Kein Panorama gefunden – versuch es nochmal","Панорама Street View":"Street-View-Panorama","Клацни на блакитну лінію на карті — там є Street View. Гра візьме найближчу панораму.":"Klicke auf eine blaue Linie auf der Karte – dort gibt es Street View. Das Spiel nimmt das nächste Panorama.","Ось що побачать шукачі. Обери напрямок погляду й підтверди. Не подобається — клацни деінде.":"Das sehen die Suchenden. Wähle die Blickrichtung und bestätige. Gefällt es dir nicht? Klicke woanders hin.","Шукаю панораму поруч…":"Suche Panorama in der Nähe…","Тут немає Street View. Клацни ближче до дороги або збільш карту.":"Hier gibt es kein Street View. Klicke näher an eine Straße oder zoome hinein.","Шукаю випадкове місце…":"Suche zufälligen Ort…","Вгадати":"Tippen","Час вийшов — мітку прийнято":"Zeit abgelaufen – dein Pin wurde abgegeben","Час вийшов":"Zeit abgelaufen","Щось пішло не так":"Etwas ist schiefgelaufen","Ти":"Du","Ховаюся…":"Verstecke mich…","Раунд {0} з {1}":"Runde {0} von {1}","Майже в яблучко!":"Fast genau getroffen!","Непогано!":"Nicht schlecht!","Далеченько…":"Ziemlich weit weg…","Разом: {0} з {1}":"Gesamt: {0} von {1}","Наступний раунд":"Nächste Runde","Підсумок":"Ergebnis","{0} очок":"{0} Punkte","новий рекорд!":"neuer Rekord!","Я набрав {0} з 25 000 в Open Hide and Seek ({1})":"Ich habe {0} von 25.000 in Open Hide and Seek erreicht ({1})","Сьогодні вже зіграно":"Heute schon gespielt","Повертайся завтра по нові 5 місць.":"Komm morgen für 5 neue Orte wieder.","Щоденне полювання {0}: {1} з 25 000 в Open Hide and Seek":"Tägliche Jagd {0}: {1} von 25.000 in Open Hide and Seek","Щоденне":"Täglich","Місце {0} з {1}":"Ort {0} von {1}","Разом: {0}":"Gesamt: {0}","Наступне місце":"Nächster Ort","Серія: {0}":"Serie: {0}","Ціль: ближче ніж {0}":"Ziel: näher als {0}","Знайдено! Серія: {0}":"Gefunden! Serie: {0}","Серію завершено":"Serie beendet","Наступна ціль: ближче ніж {0}":"Nächstes Ziel: näher als {0}","Треба було ближче ніж {0}":"Du musstest näher als {0} sein","Моя серія в Open Hide and Seek ({0}): {1}":"Meine Serie in Open Hide and Seek ({0}): {1}","Не завантажився PeerJS — перевір інтернет":"PeerJS wurde nicht geladen – prüfe deine Internetverbindung","Сервер з'єднань не відповідає":"Der Verbindungsserver antwortet nicht","Кімнату не знайдено — перевір код":"Raum nicht gefunden – prüfe den Code","Проблема з мережею":"Netzwerkproblem","Створюю кімнату…":"Raum wird erstellt…","Не вдалося створити кімнату":"Raum konnte nicht erstellt werden","Під'єднуюся до кімнати…":"Trete dem Raum bei…","Кімнату {0} не знайдено":"Raum {0} nicht gefunden","Кімната не відповідає":"Der Raum antwortet nicht","Ведучий закрив кімнату":"Der Host hat den Raum geschlossen","Не вдалося під'єднатися":"Verbindung fehlgeschlagen","{0} приєднався":"{0} ist beigetreten","{0} вийшов":"{0} hat das Spiel verlassen","Для класики потрібно щонайменше двоє гравців":"Für den Klassik-Modus braucht ihr mindestens zwei Spieler","Не вдалося знайти місце":"Kein Ort gefunden","Гравець":"Spieler","Ти ховаєшся!":"Du versteckst dich!","Схованку обрано":"Versteck gewählt","Чекаємо, поки інші завантажаться…":"Warte, bis die anderen geladen haben…","{0} ховається…":"{0} versteckt sich…","Не підглядай!":"Nicht gucken!","ховається":"versteckt sich","Гра ховає місце…":"Das Spiel versteckt einen Ort…","вгадав":"getippt","шукає…":"sucht…","Тебе шукають!":"Sie suchen dich!","Дивись, хто вже поставив мітку.":"Sieh, wer schon einen Pin gesetzt hat.","Шукаємо: {0}":"Gesucht: {0}","Ще шукають: {0}":"Suchen noch: {0}","Усі відповіли":"Alle haben getippt","Схованка: {0}":"Versteck: {0}","Ось де це було":"Hier war es","{0} отримує {1} бонусних очок за те, наскільки добре сховався.":"{0} bekommt {1} Bonuspunkte für das gute Versteck.","Чекаємо на ведучого…":"Warte auf den Host…","Переміг {0}":"{0} gewinnt","ведучий":"Host","ти":"du","Скільки разів ховається кожен":"Wie oft sich jeder versteckt","Кожен ховається 1 раз":"Jeder versteckt sich 1-mal","Кожен ховається 2 рази":"Jeder versteckt sich 2-mal","Кожен ховається 3 рази":"Jeder versteckt sich 3-mal","{0} раундів":"{0} Runden","Надішли код друзям — для класики потрібно щонайменше двоє.":"Schick den Code an deine Freunde – Klassik braucht mindestens zwei Spieler.","Коли всі зайдуть — тисни «Почати гру».":"Wenn alle drin sind, drück auf „Spiel starten“.","Правила обирає ведучий. Чекаємо, поки він почне гру…":"Der Host legt die Regeln fest. Warte, bis er das Spiel startet…","з 25 000":"von 25.000","місць поспіль":"Orte in Folge","Щоденне сьогодні":"Täglich heute","Найкраще щоденне":"Beste tägliche Jagd","Введи ім'я":"Gib deinen Namen ein","Код — 5 символів":"Der Code hat 5 Zeichen","Спершу вийди з гри":"Verlasse zuerst das Spiel","Щоб вийти, натисни «Вийти»":"Zum Verlassen drück auf „Verlassen“","Увійти до кімнати {0}":"Raum {0} beitreten","Скопійовано":"Kopiert","Не вдалося скопіювати":"Kopieren fehlgeschlagen","без відповіді":"kein Tipp","м":"m","км":"km","миль":"mi","фт":"ft","Далі ":"Weiter","{0} повернувся":"{0} ist zurück","{0} відключився":"{0} hat die Verbindung verloren","Ведучий прибрав тебе з кімнати":"Der Host hat dich aus dem Raum entfernt","Зв'язок втрачено. Перепідключення… ({0}/6)":"Verbindung verloren. Verbinde neu… ({0}/6)","Знову в грі":"Wieder im Spiel","Не вдалося повернутися в кімнату":"Konnte dem Raum nicht wieder beitreten","Наступний раунд через {0} с":"Nächste Runde in {0} s","Підсумок через {0} с":"Ergebnis in {0} s","офлайн":"offline","Прибрати {0}":"{0} entfernen","Чат":"Chat","Напиши повідомлення…":"Schreib eine Nachricht…","Повідомлення":"Nachricht","Надіслати":"Senden","Загальний рахунок":"Gesamtstand","Автоперехід до наступного раунду":"Automatisch zur nächsten Runde","Вимкнено":"Aus","Через 10 с":"Nach 10 s","Через 20 с":"Nach 20 s","Через 30 с":"Nach 30 s","Твоя черга ховатися":"Du bist dran mit Verstecken","Шукай!":"Such!","Результати раунду":"Rundenergebnis","Тут поки тихо. Привітайся!":"Hier ist es noch still. Sag hallo!"}};
+const LANGS=['uk','en','de'], LOC={uk:'uk-UA',en:'en-GB',de:'de-DE'};
+let LANG=LANGS.includes(S.lang)?S.lang:(()=>{ const n=(navigator.language||'').toLowerCase(); return n.startsWith('de')?'de':n.startsWith('en')?'en':'uk'; })();
+const T=(s,...a)=>{ const r=(LANG!=='uk'&&I18N[LANG][s])||s; return a.length?r.replace(/\{(\d)\}/g,(m,i)=>a[i]):r; };
+const ORIG=new WeakMap(), ATTRS=['aria-label','placeholder','title','content'];
+function applyStatic(){
+ document.documentElement.lang=LANG;
+ const tr=o=>{ const k=o.trim(); if(!k) return o; const v=T(k); return v===k?o:o.replace(k,v); };
+ const w=document.createTreeWalker(document.body,NodeFilter.SHOW_TEXT,{acceptNode:n=>/^(SCRIPT|STYLE)$/.test(n.parentNode.nodeName)?2:1});
+ for(let n;(n=w.nextNode());){ let o=ORIG.get(n); if(o===undefined){ const k=n.nodeValue.trim(); if(!k||!(k in I18N.en)) continue; o=n.nodeValue; ORIG.set(n,o); } n.nodeValue=tr(o); }
+ document.querySelectorAll('[aria-label],[placeholder],[title],meta[name=description]').forEach(el=>{
+  let m=ORIG.get(el); if(!m){ m={}; ATTRS.forEach(a=>{ const v=el.getAttribute(a); if(v&&(v.trim() in I18N.en)) m[a]=v; }); ORIG.set(el,m); }
+  for(const a in m) el.setAttribute(a,tr(m[a])); });
+}
+
+/* ===== Регіони: прямокутники [захід, південь, схід, північ] ===== */
+const WORLD=[[-123,30,-75,47],[-123,43,-65,53],[-106,18,-90,28],[-53,-30,-35,-5],[-68,-40,-57,-25],[-73,-42,-70,-20],
+ [-9,36,3,43],[-5,43,8,50],[-5.5,50,1.5,57],[6,46,18,55],[5,58,28,68],[14,45,24,54],[24,48,36,51],[19,36,28,42],[26,36,44,42],
+ [130,31,142,43],[126.5,34.5,129.5,38],[115,-35,153,-27],[166,-46,178,-35],[18,-34,32,-24],[98,7,105,20],[120,9,126,18],
+ [105,-8,115,-6],[-80,-5,-75,5],[100,1,104,6]];
+const REG={
+ world:{n:'Увесь світ',scale:2000,rad:50000,boxes:WORLD},
+ europe:{n:'Європа',scale:700,rad:25000,boxes:[[-9,36,24,60],[24,44,30,51.3],[21,55.5,28,59.5]]},
+ usa:{n:'США',scale:900,rad:30000,boxes:[[-123,30,-75,47]]},
+ ua:{n:'Україна',scale:200,rad:8000,boxes:[[23.6,48.4,26.5,50.4],[26.5,48.3,33,51.2],[33,47.8,36.3,50.3],[29.6,46.4,33.5,47.8]]},
+ cz:{n:'Чехія',scale:80,rad:4000,boxes:[[12.4,48.8,18.6,50.9]]},
+ prague:{n:'Прага',scale:3,rad:300,boxes:[[14.32,50.02,14.62,50.15]]},
+ kyiv:{n:'Київ',scale:3,rad:300,boxes:[[30.35,50.38,30.65,50.53]]},
+ lviv:{n:'Львів',scale:2,rad:300,boxes:[[23.95,49.8,24.1,49.87]]},
+ liberec:{n:'Ліберець',scale:2,rad:300,boxes:[[14.98,50.72,15.12,50.81]]}
+};
+const COLORS=['#ff6a3d','#2d7ff9','#13a09a','#f5b400','#8b5cf6','#e11d48','#16a34a','#0ea5e9','#d946ef','#84cc16','#f97316','#64748b'];
+const regBounds=r=>L.latLngBounds(REG[r].boxes.flatMap(b=>[[b[1],b[0]],[b[3],b[2]]]));
+
+/* ===== Утиліти ===== */
+let toastT;
+function toast(t){ const e=$('#toast'); e.textContent=t; e.classList.add('on'); clearTimeout(toastT); toastT=setTimeout(()=>e.classList.remove('on'),3000); }
+function busy(on,t){ $('#busy').hidden=!on; if(t) $('#busy-t').textContent=t; }
+function hav(a,b){ const r=Math.PI/180,dl=(b.lat-a.lat)*r,dn=(b.lng-a.lng)*r; const x=Math.sin(dl/2)**2+Math.cos(a.lat*r)*Math.cos(b.lat*r)*Math.sin(dn/2)**2; return 2*6371*Math.asin(Math.sqrt(x)); }
+function fmt(d){ if(d==null) return T('без відповіді');
+ if(S.units==='mi'){ const m=d*0.621371; return m<0.2?Math.round(m*5280)+' '+T('фт'):m<100?m.toLocaleString(LOC[LANG],{maximumFractionDigits:1})+' '+T('миль'):Math.round(m).toLocaleString(LOC[LANG])+' '+T('миль'); }
+ return d<1?Math.round(d*1000)+' '+T('м'):d<100?d.toLocaleString(LOC[LANG],{maximumFractionDigits:1})+' '+T('км'):Math.round(d).toLocaleString(LOC[LANG])+' '+T('км'); }
+const pts=n=>Math.round(n).toLocaleString(LOC[LANG]);
+function score(t,g){ if(!g) return {g:null,d:null,p:0}; const d=hav(t,g); return {g,d,p:Math.round(5000*Math.exp(-d/REG[t.r].scale))}; }
+function mulberry(a){ return ()=>{ a|=0; a=a+0x6D2B79F5|0; let t=Math.imul(a^a>>>15,1|a); t=t+Math.imul(t^t>>>7,61|t)^t; return ((t^t>>>14)>>>0)/4294967296; }; }
+function hashStr(s){ let h=2166136261; for(const c of s){ h^=c.charCodeAt(0); h=Math.imul(h,16777619); } return h>>>0; }
+function today(){ const d=new Date(); return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0'); }
+async function copy(t){ try{ await navigator.clipboard.writeText(t); toast(T('Скопійовано')); }catch(e){ toast(T('Не вдалося скопіювати')); } }
+const baseURL=()=>location.protocol.startsWith('http')?location.href.split('#')[0]:'';
+
+/* ===== Street View без ключа =====
+   Пошук: Google Maps JS без ключа (StreetViewService працює й так).
+   Показ: вбудоване вікно Google Maps за ID панорами. */
+let SVS=null, svState=0; // 0 — не завантажено, 1 — готово, -1 — недоступно
+let svP=null;
+function loadSV(){ if(svP) return svP; return svP=new Promise(res=>{
+ const fin=ok=>{ if(svState) return; svState=ok?1:-1; res(); };
+ window.__ohsGM=()=>{ try{ SVS=new google.maps.StreetViewService(); fin(true); }catch(e){ fin(false); } };
+ const s=document.createElement('script'); s.src='https://maps.googleapis.com/maps/api/js?v=weekly&callback=__ohsGM'; s.async=true;
+ s.onerror=()=>fin(false); document.head.append(s); setTimeout(()=>fin(false),12000);
+}); }
+async function getPano(loc,radius){
+ await loadSV();
+ if(svState<0) return {pano:'',lat:loc.lat,lng:loc.lng};
+ try{
+  const {data:d}=await SVS.getPanorama({location:loc,radius,sources:[google.maps.StreetViewSource.GOOGLE],preference:google.maps.StreetViewPreference.NEAREST});
+  if(!d.links||!d.links.length) return null;
+  return {pano:d.location.pano,lat:d.location.latLng.lat(),lng:d.location.latLng.lng()};
+ }catch(e){ return null; }
+}
+const SAFE=[[48.8584,2.2945],[51.5007,-0.1246],[40.758,-73.9855],[35.6595,139.7005],[41.8902,12.4922],[52.3731,4.8926],[-33.8568,151.2153],[55.6761,12.5683],[59.3293,18.0686],[50.0875,14.4213],[48.2082,16.3738],[47.4979,19.0402],[52.2297,21.0122],[50.4501,30.5234],[49.8419,24.0315],[38.7223,-9.1393],[40.4168,-3.7038],[41.3851,2.1734],[37.9838,23.7275],[41.0082,28.9784],[-22.9068,-43.1729],[-34.6037,-58.3816],[19.4326,-99.1332],[43.6532,-79.3832],[34.0522,-118.2437],[-33.9249,18.4241],[13.7563,100.5018],[37.5665,126.978],[-36.8485,174.7633],[64.1466,-21.9426]];
+async function randomSpot(rk,rng=Math.random){
+ const R=REG[rk];
+ for(let k=0;k<40;k++){
+  const b=R.boxes[Math.floor(rng()*R.boxes.length)];
+  const lng=b[0]+rng()*(b[2]-b[0]), lat=b[1]+rng()*(b[3]-b[1]), h=Math.floor(rng()*8)*45;
+  const d=await getPano({lat,lng},R.rad);
+  if(svState<0){ const p=SAFE[Math.floor(rng()*SAFE.length)]; return {pano:'',lat:p[0],lng:p[1],h,r:'world'}; }
+  if(d) return {...d,h,r:rk};
+ }
+ throw new Error(T('Не вдалося знайти панораму — спробуй ще раз'));
+}
+function svSrc(t){
+ return t.pano
+  ? 'https://www.google.com/maps/embed?pb=!4v0!6m8!1m7!1s'+encodeURIComponent(t.pano)+'!2m2!1d'+t.lat+'!2d'+t.lng+'!3f'+(t.h||0)+'!4f0!5f0.78'
+  : 'https://www.google.com/maps?layer=c&cbll='+t.lat+','+t.lng+'&cbp=12,'+(t.h||0)+',0,0,0&output=svembed';
+}
+function panoIn(sel,t){ const box=$(sel); let f=box.querySelector('iframe');
+ if(!f){ f=document.createElement('iframe'); f.title=T('Панорама Street View'); f.allow='fullscreen'; f.referrerPolicy='no-referrer-when-downgrade'; box.append(f); }
+ f.src=svSrc(t); }
+
+/* ===== Карти (тайли Google через Leaflet) ===== */
+const TILES=[];
+const baseURLt=()=>'https://mt{s}.google.com/vt/lyrs=m&hl='+LANG+'&x={x}&y={y}&z={z}';
+const mkMap=el=>{ const m=L.map(el,{worldCopyJump:true}); const t=L.tileLayer(baseURLt(),{subdomains:'0123',maxZoom:20,attribution:'&copy; Google'}).addTo(m); TILES.push(t); return m; };
+const dot=c=>L.divIcon({className:'pin',html:'<span style="background:'+c+'"></span>',iconSize:[22,22],iconAnchor:[11,11]});
+const flag=L.divIcon({className:'flag',iconSize:[34,44],iconAnchor:[17,42],html:'<svg width="34" height="44" viewBox="0 0 30 36"><path d="M15 35C15 35 2 21 2 13a13 13 0 0 1 26 0c0 8-13 22-13 22z" fill="#ff6a3d" stroke="#fff" stroke-width="2"/><circle cx="10.5" cy="13" r="3.4" fill="#fff"/><circle cx="19.5" cy="13" r="3.4" fill="#fff"/><circle cx="11.4" cy="13.6" r="1.6" fill="#10324a"/><circle cx="20.4" cy="13.6" r="1.6" fill="#10324a"/></svg>'});
+const covLayer=()=>L.tileLayer('https://mts{s}.googleapis.com/vt?hl='+LANG+'&lyrs=svv|cb_client:apiv3&style=40,18&x={x}&y={y}&z={z}',{subdomains:'01',maxZoom:20,opacity:.85});
+let HCOV=null;
+let MM,HM,RM,onMM=null,onHM=null,mmMk=null,hmMk=null,rLayer=null;
+
+/* ===== Екрани ===== */
+let tmr=null;
+function stopTimer(){ clearInterval(tmr); tmr=null; }
+function show(id){ $$('.scr').forEach(e=>e.hidden=e.id!==id); document.body.classList.toggle('in-full',['hide','seek','res'].includes(id)); window.scrollTo(0,0); }
+
+function showWait(title,sub,list){ $('#wt-t').textContent=title; $('#wt-s').textContent=sub||''; setList('#wt-pl',list||[]); if($('#wait').hidden) show('wait'); }
+function setList(sel,list){ $(sel).innerHTML=list.map(p=>'<li'+(p.on===false?' class="off"':'')+'><span class="av" style="background:'+esc(p.c)+'">'+esc((p.name||'?')[0].toUpperCase())+'</span>'+esc(p.name)+(p.note?'<em>'+esc(p.note)+'</em>':'')+(p.kick?'<button class="kick" data-kick="'+esc(p.id)+'" aria-label="'+esc(T('Прибрати {0}',p.name))+'">×</button>':'')+'</li>').join(''); }
+
+function showHide(title,rk,cb){
+ show('hide');
+ if(!HM){ HM=mkMap($('#hm')); HM.on('click',e=>onHM&&onHM(e.latlng)); HCOV=covLayer();
+  const setCov=()=>{ try{ localStorage.setItem('ohs_cov',$('#h-cov').checked?'1':'0'); }catch(e){} if($('#h-cov').checked) HCOV.addTo(HM); else HCOV.remove(); };
+  try{ $('#h-cov').checked=localStorage.getItem('ohs_cov')!=='0'; }catch(e){}
+  $('#h-cov').onchange=setCov; setCov(); }
+ $('#h-title').textContent=title;
+ $('#hinfo').textContent=T('Клацни на блакитну лінію на карті — там є Street View. Гра візьме найближчу панораму.');
+ $('#h-ok').disabled=true; $('#hpano').style.visibility='hidden';
+ if(hmMk){ hmMk.remove(); hmMk=null; }
+ setTimeout(()=>{ HM.invalidateSize(); HM.fitBounds(regBounds(rk)); },40);
+ let spot=null;
+ const use=d=>{ spot={...d,r:rk}; $('#h-dir').value=String(d.h||0);
+  if(hmMk) hmMk.remove(); hmMk=L.marker([d.lat,d.lng],{icon:flag}).addTo(HM);
+  $('#hpano').style.visibility='visible'; panoIn('#hpano',{...spot,h:+$('#h-dir').value});
+  $('#hinfo').textContent=T('Ось що побачать шукачі. Обери напрямок погляду й підтверди. Не подобається — клацни деінде.');
+  $('#h-ok').disabled=false; };
+ onHM=async ll=>{ ll=ll.wrap(); const z=HM.getZoom(); const rad=Math.max(50,Math.min(50000,40000/2**(z-5)));
+  busy(true,T('Шукаю панораму поруч…')); const d=await getPano({lat:ll.lat,lng:ll.lng},rad); busy(false);
+  if(d) use({...d,h:+$('#h-dir').value}); else toast(T('Тут немає Street View. Клацни ближче до дороги або збільш карту.')); };
+ $('#h-rand').onclick=async()=>{ busy(true,T('Шукаю випадкове місце…')); try{ const d=await randomSpot(rk); use(d); HM.setView([d.lat,d.lng],Math.max(HM.getZoom(),13)); }catch(e){ toast(e.message); } finally{ busy(false); } };
+ $('#h-dir').onchange=()=>{ if(spot) panoIn('#hpano',{...spot,h:+$('#h-dir').value}); };
+ $('#h-ok').onclick=()=>{ onHM=null; cb({pano:spot.pano,lat:spot.lat,lng:spot.lng,h:+$('#h-dir').value,r:spot.r}); };
+}
+
+function showSeek(t,who,label,dl,cb){
+ show('seek'); $('#sk-wait').hidden=true;
+ $('#sk-who').textContent=who; $('#sk-round').textContent=label;
+ panoIn('#pano',t);
+ if(!MM){ MM=mkMap($('#mm-map')); MM.on('click',e=>onMM&&onMM(e.latlng)); }
+ if(mmMk){ mmMk.remove(); mmMk=null; }
+ $('#mm').classList.remove('big'); $('#mm-size').textContent=T('Більше');
+ setTimeout(()=>{ MM.invalidateSize(); MM.fitBounds(regBounds(t.r)); },40);
+ let guess=null, sent=false; const go=$('#sk-go'); go.disabled=true; go.textContent=T('Постав мітку');
+ onMM=ll=>{ if(sent) return; ll=ll.wrap(); guess={lat:+ll.lat.toFixed(6),lng:+ll.lng.toFixed(6)};
+  if(mmMk) mmMk.setLatLng(ll); else mmMk=L.marker(ll,{icon:dot('#ff6a3d')}).addTo(MM);
+  go.disabled=false; go.textContent=T('Вгадати'); };
+ const finish=()=>{ if(sent) return; sent=true; stopTimer(); onMM=null; go.disabled=true; cb(guess); };
+ go.onclick=finish;
+ $('#sk-start').onclick=()=>panoIn('#pano',t);
+ const tm=$('#tmr'); stopTimer();
+ if(dl){ tm.hidden=false;
+  const draw=()=>{ const left=Math.max(0,Math.ceil((dl-Date.now())/1000)); tm.textContent=Math.floor(left/60)+':'+String(left%60).padStart(2,'0'); tm.classList.toggle('low',left<=10); if(left<=0){ toast(T(guess?'Час вийшов — мітку прийнято':'Час вийшов')); finish(); } };
+  draw(); tmr=setInterval(draw,500);
+ } else tm.hidden=true;
+}
+{
+ const box=$('#mm'), hov=matchMedia('(hover:hover)');
+ const size=big=>{ box.classList.toggle('big',big); $('#mm-size').textContent=T(big?'Менше':'Більше'); setTimeout(()=>MM&&MM.invalidateSize(),170); };
+ $('#mm-size').onclick=()=>size(!box.classList.contains('big'));
+ box.addEventListener('mouseenter',()=>{ if(hov.matches) size(true); });
+ box.addEventListener('mouseleave',()=>{ if(hov.matches) size(false); });
+}
+
+function showResult(t,res,o){
+ show('res');
+ if(!RM) RM=mkMap($('#rm'));
+ if(rLayer) rLayer.remove(); rLayer=L.layerGroup().addTo(RM);
+ const all=[[t.lat,t.lng]];
+ L.marker([t.lat,t.lng],{icon:flag,zIndexOffset:1000}).addTo(rLayer);
+ res.forEach(s=>{ if(!s.g) return;
+  L.polyline([[t.lat,t.lng],[s.g.lat,s.g.lng]],{color:s.c,weight:3,dashArray:'6 8'}).addTo(rLayer);
+  L.marker([s.g.lat,s.g.lng],{icon:dot(s.c)}).bindTooltip(esc(s.name)).addTo(rLayer); all.push([s.g.lat,s.g.lng]); });
+ setTimeout(()=>{ RM.invalidateSize(); if(all.length>1) RM.fitBounds(all,{padding:[50,50],maxZoom:16}); else RM.setView(all[0],13); },40);
+ $('#rs-t').textContent=o.title; $('#rs-s').textContent=o.sub||'';
+ $('#rs-rows').innerHTML=[...res].sort((a,b)=>b.p-a.p).map(s=>'<div class="rw"><span class="dot" style="background:'+s.c+'"></span><div><div>'+esc(s.name)+' · '+esc(fmt(s.d))+'</div><div class="bar"><i style="width:'+(s.p/50)+'%"></i></div></div><b>'+pts(s.p)+'</b></div>').join('');
+ $('#rs-x').textContent=o.extra||''; $('#rs-x').hidden=!o.extra;
+ $('#rs-bw').hidden=!o.board;
+ if(o.board) $('#rs-board').innerHTML=o.board.map((p,i)=>'<div'+(p.on===false?' style="opacity:.5"':'')+'><span>'+(i+1)+'</span><i style="background:'+esc(p.c)+'"></i><span>'+esc(p.name)+'</span><em>'+(p.d?'+'+pts(p.d):'')+'</em><b>'+pts(p.score)+'</b></div>').join('');
+ $('#rs-next').hidden=!o.next; $('#rs-next').textContent=o.btn||T('Далі'); $('#rs-next').onclick=o.next||null;
+ $('#rs-w').textContent=o.wait||'';
+}
+
+function showFinal(players,o){
+ const P=[...players].sort((a,b)=>b.score-a.score);
+ $('#fn-t').textContent=o.title; $('#fn-s').textContent=o.sub||'';
+ $('#fn-b').innerHTML=P.map((p,i)=>'<div><span>'+(i+1)+'</span><span>'+esc(p.name)+'</span><b>'+esc(p.label??pts(p.score))+'</b></div>').join('');
+ $('#fn-share-row').hidden=!o.share; $('#fn-share').value=o.share||'';
+ $('#fn-again').hidden=!o.again; $('#fn-again').onclick=o.again||null;
+ show('fin');
+}
+
+/* ===== Соло ===== */
+class Quit extends Error{}
+let cur=null;
+const step=(f,...a)=>new Promise((res,rej)=>{ cur={rej}; f(...a,v=>{ cur=null; res(v); }); });
+async function solo(fn){ try{ await fn(); }catch(e){ busy(false); stopTimer(); if(!(e instanceof Quit)){ console.error(e); toast(e.message||T('Щось пішло не так')); } home(); } }
+const ME=()=>({name:T('Ти'),c:COLORS[0]});
+const findSpot=async(r,rng)=>{ busy(true,T('Ховаюся…')); try{ return await randomSpot(r,rng); } finally{ busy(false); } };
+const nextBtn=(txt)=>step((cb)=>{ $('#rs-next').hidden=false; $('#rs-next').textContent=txt; $('#rs-next').onclick=()=>cb(); });
+
+async function runQuick(){
+ const r=S.region; let total=0;
+ for(let i=0;i<5;i++){
+  const t=await findSpot(r);
+  const g=await step(showSeek,t,T('Соло'),T('Раунд {0} з {1}',i+1,5),S.timer?Date.now()+S.timer*1000:0);
+  const s={...score(t,g),...ME()}; total+=s.p;
+  showResult(t,[s],{title:T(s.p>=4500?'Майже в яблучко!':s.p>=2500?'Непогано!':'Далеченько…'),sub:T('Разом: {0} з {1}',pts(total),pts((i+1)*5000))});
+  await nextBtn(T(i<4?'Наступний раунд':'Підсумок'));
+ }
+ const k='quick_'+r, rec=!(S.best[k]>=total); if(rec){ S.best[k]=total; save(); }
+ showFinal([{name:T('Ти'),score:total}],{title:T('{0} очок',pts(total)),sub:T('Швидка гра')+' · '+T(REG[r].n)+(rec?' · '+T('новий рекорд!'):''),share:T('Я набрав {0} з 25 000 в Open Hide and Seek ({1})',pts(total),T(REG[r].n)),again:()=>solo(runQuick)});
+}
+async function runDaily(){
+ const dk=today();
+ if(S.daily[dk]!=null){ showFinal([{name:T('Ти'),score:S.daily[dk]}],{title:T('Сьогодні вже зіграно'),sub:T('Повертайся завтра по нові 5 місць.'),share:T('Щоденне полювання {0}: {1} з 25 000 в Open Hide and Seek',dk,pts(S.daily[dk]))}); return; }
+ const rng=mulberry(hashStr('ohs-'+dk)); let total=0;
+ for(let i=0;i<5;i++){
+  const t=await findSpot('world',rng);
+  const g=await step(showSeek,t,T('Щоденне'),T('Місце {0} з {1}',i+1,5),S.timer?Date.now()+S.timer*1000:0);
+  const s={...score(t,g),...ME()}; total+=s.p;
+  showResult(t,[s],{title:fmt(s.d),sub:T('Разом: {0}',pts(total))});
+  await nextBtn(T(i<4?'Наступне місце':'Підсумок'));
+ }
+ S.daily[dk]=total; const ks=Object.keys(S.daily).sort(); while(ks.length>30) delete S.daily[ks.shift()];
+ if(!(S.best.daily>=total)) S.best.daily=total; save();
+ showFinal([{name:T('Ти'),score:total}],{title:T('{0} очок',pts(total)),sub:T('Щоденне полювання')+' · '+dk,share:T('Щоденне полювання {0}: {1} з 25 000 в Open Hide and Seek',dk,pts(total))});
+}
+async function runStreak(){
+ const r=S.region; let thr=REG[r].scale*1.5, n=0;
+ for(;;){
+  const t=await findSpot(r);
+  const g=await step(showSeek,t,T('Серія: {0}',n),T('Ціль: ближче ніж {0}',fmt(thr)),S.timer?Date.now()+S.timer*1000:0);
+  const s={...score(t,g),...ME()}; const ok=s.d!=null&&s.d<thr;
+  if(ok){ n++; thr*=0.85; }
+  showResult(t,[s],{title:ok?T('Знайдено! Серія: {0}',n):T('Серію завершено'),sub:ok?T('Наступна ціль: ближче ніж {0}',fmt(thr)):T('Треба було ближче ніж {0}',fmt(thr))});
+  await nextBtn(T(ok?'Далі':'Підсумок'));
+  if(!ok) break;
+ }
+ const k='streak_'+r, rec=!(S.best[k]>=n); if(rec){ S.best[k]=n; save(); }
+ showFinal([{name:T('Ти'),score:n,label:String(n)}],{title:T('Серія: {0}',n),sub:T(REG[r].n)+(rec?' · '+T('новий рекорд!'):''),share:T('Моя серія в Open Hide and Seek ({0}): {1}',T(REG[r].n),n),again:()=>solo(runStreak)});
+}
+
+/* ===== Мультиплеєр (PeerJS, ведучий — браузер того, хто створив кімнату) =====
+   Гравця впізнаємо за постійним pid, тож після обриву він повертається зі своїми очками. */
+if(!S.pid){ S.pid=Math.random().toString(36).slice(2,12); save(); }
+const N={peer:null,host:false,conns:new Map(),conn:null,me:'',code:'',seen:new Map(),ban:new Set(),bye:false,re:false,last:0};
+let G=null, lastKey='', HT=null, AT=null, HB=null, CHAT=[], unread=0;
+const roomId=code=>'openhideandseek-'+code.toLowerCase();
+const genCode=()=>{ const a='ABCDEFGHJKMNPQRSTUVWXYZ23456789'; let s=''; for(let i=0;i<5;i++) s+=a[Math.floor(Math.random()*a.length)]; return s; };
+const MODE={classic:'Класичні хованки',all:'Усі шукають'};
+const sleep=ms=>new Promise(r=>setTimeout(r,ms));
+function openPeer(id){ return new Promise((res,rej)=>{
+ if(!window.Peer) return rej(new Error(T('Не завантажився PeerJS — перевір інтернет')));
+ const p=id?new Peer(id,{debug:0}):new Peer({debug:0}); let done=false;
+ p.on('open',()=>{ done=true; res(p); });
+ p.on('error',e=>{ if(!done){ done=true; p.destroy(); rej(e); } else onPeerErr(e); });
+ setTimeout(()=>{ if(!done){ done=true; p.destroy(); rej(new Error(T('Сервер з\'єднань не відповідає'))); } },12000);
+}); }
+function onPeerErr(e){ console.warn(e); if(N.re) return; if(e.type==='peer-unavailable') toast(T('Кімнату не знайдено — перевір код')); else if(e.type==='network'||e.type==='server-error') toast(T('Проблема з мережею')); }
+
+/* --- Сповіщення: звук і позначка на вкладці --- */
+let AC=null;
+function notify(msg){
+ try{ AC=AC||new (window.AudioContext||window.webkitAudioContext)(); const o=AC.createOscillator(),g=AC.createGain(),t=AC.currentTime;
+  o.frequency.setValueAtTime(660,t); o.frequency.setValueAtTime(990,t+.12); g.gain.setValueAtTime(.07,t); g.gain.exponentialRampToValueAtTime(.0001,t+.4);
+  o.connect(g).connect(AC.destination); o.start(t); o.stop(t+.42); }catch(e){}
+ if(document.hidden) document.title='● '+msg;
+}
+document.addEventListener('visibilitychange',()=>{ if(!document.hidden) document.title='Open Hide and Seek'; });
+function net(msg){ $('#net').hidden=!msg; $('#net').textContent=msg||''; }
+
+/* --- Чат --- */
+function renderChat(){
+ $('#chat').hidden=!G;
+ $('#ch-log').innerHTML=CHAT.length?CHAT.map(m=>'<div><b style="color:'+esc(m.c)+'">'+esc(m.n)+'</b> '+esc(m.x)+'</div>').join(''):'<p>'+esc(T('Тут поки тихо. Привітайся!'))+'</p>';
+ $('#ch-log').scrollTop=1e9;
+ $('#ch-n').hidden=!unread; $('#ch-n').textContent=unread>9?'9+':String(unread);
+}
+function addChat(m){ CHAT.push(m); if(CHAT.length>60) CHAT.shift(); if($('#ch-box').hidden) unread++; renderChat(); }
+$('#ch-btn').onclick=()=>{ const open=$('#ch-box').hidden; $('#ch-box').hidden=!open; $('#ch-btn').setAttribute('aria-expanded',open); if(open){ unread=0; renderChat(); $('#ch-in').focus(); } };
+$('#ch-f').onsubmit=e=>{ e.preventDefault(); const x=$('#ch-in').value.trim(); if(!x) return; act({t:'chat',x}); $('#ch-in').value=''; };
+
+/* --- Ведучий --- */
+async function hostRoom(mode){
+ busy(true,T('Створюю кімнату…'));
+ try{
+  let p=null, code='';
+  for(let i=0;i<5&&!p;i++){ code=genCode(); try{ p=await openPeer(roomId(code)); }catch(e){ if(e.type!=='unavailable-id') throw e; } }
+  if(!p) throw new Error(T('Не вдалося створити кімнату'));
+  Object.assign(N,{peer:p,host:true,me:'host',code,bye:false}); N.ban.clear(); CHAT=[]; unread=0;
+  p.on('connection',c=>{ c.on('data',d=>onHostData(c,d)); c.on('close',()=>lost(c)); c.on('error',()=>lost(c)); });
+  p.on('disconnected',()=>{ try{ if(!p.destroyed) p.reconnect(); }catch(e){} });
+  clearInterval(HB); HB=setInterval(heartbeat,4000);
+  G={code,mode,phase:'lobby',players:[{id:'host',name:S.name,score:0,c:COLORS[0],on:true}],set:{region:S.region,rounds:mode==='classic'?1:5,timer:120,auto:0},round:0,total:0,hider:null,t:null,guesses:{},res:null,dl:0,adl:0,cidx:1};
+  bc();
+ }catch(e){ toast(e.message||T('Не вдалося створити кімнату')); leave(); }
+ finally{ busy(false); }
+}
+function onHostData(c,d){
+ if(!G||!d||typeof d!=='object') return;
+ if(d.t==='join'){
+  const id=String(d.pid||c.peer).replace(/[^a-z0-9-]/gi,'').slice(0,24)||c.peer;
+  if(id==='host'||N.ban.has(id)){ try{ c.send({t:'kick'}); }catch(e){} setTimeout(()=>c.close(),400); return; }
+  const old=N.conns.get(id); if(old&&old!==c){ old._gone=true; try{ old.close(); }catch(e){} }
+  c._pid=id; N.conns.set(id,c); N.seen.set(id,Date.now());
+  const p=G.players.find(x=>x.id===id);
+  if(p){ if(!p.on) toast(T('{0} повернувся',p.name)); p.on=true; }
+  else{ let name=String(d.name||T('Гравець')).slice(0,20).trim()||T('Гравець'); const base=name; let k=2;
+   while(G.players.some(x=>x.name===name)) name=base+' '+(k++);
+   G.players.push({id,name,score:0,c:COLORS[G.cidx++%COLORS.length],on:true}); toast(T('{0} приєднався',name)); }
+  try{ c.send({t:'chatlog',m:CHAT}); }catch(e){}
+  return bc();
+ }
+ if(!c._pid||N.conns.get(c._pid)!==c) return;
+ N.seen.set(c._pid,Date.now());
+ if(d.t!=='pong') hostMsg(c._pid,d);
+}
+function lost(c){ if(c._gone||!G||!c._pid||N.conns.get(c._pid)!==c) return; N.conns.delete(c._pid); offline(c._pid); }
+function heartbeat(){ if(!G) return; const now=Date.now();
+ for(const [id,c] of [...N.conns]){ if(now-(N.seen.get(id)||0)>13000){ c._gone=true; try{ c.close(); }catch(e){} N.conns.delete(id); offline(id); } else try{ c.send({t:'ping'}); }catch(e){} } }
+function offline(id){ const p=G&&G.players.find(x=>x.id===id); if(!p||!p.on) return;
+ if(G.phase==='lobby'){ G.players=G.players.filter(x=>x.id!==id); toast(T('{0} вийшов',p.name)); return bc(); }
+ p.on=false; toast(T('{0} відключився',p.name));
+ if(G.phase==='hiding'&&G.hider===id) return nextRound();
+ if(G.phase==='seeking') return checkAll();
+ bc(); }
+function sendAll(m){ for(const c of N.conns.values()){ try{ if(c.open) c.send(m); }catch(e){} } }
+function pub(){ const o={...G},now=Date.now(); o.left=G.dl?Math.max(1,G.dl-now):0; o.aleft=G.adl?Math.max(1,G.adl-now):0; return o; }
+function bc(){ sendAll({t:'state',G:pub()}); render(); }
+function hostMsg(id,d){
+ if(!G||!d) return;
+ const me=G.players.find(x=>x.id===id);
+ if(d.t==='hide' && G.phase==='hiding' && G.hider===id && d.spot) startSeek(d.spot);
+ else if(d.t==='guess' && G.phase==='seeking' && id!==G.hider && !(id in G.guesses)){ const g=d.g; G.guesses[id]=g&&isFinite(g.lat)&&isFinite(g.lng)?{lat:+g.lat,lng:+g.lng}:null; checkAll(); }
+ else if(d.t==='chat' && me){ const x=String(d.x||'').slice(0,200).trim(); if(!x) return; const m={n:me.name,c:me.c,x}; sendAll({t:'chat',m}); addChat(m); }
+ else if(id==='host'){
+  if(d.t==='set' && G.phase==='lobby'){ const s=d.set||{}; if(REG[s.region]) G.set.region=s.region; ['rounds','timer','auto'].forEach(k=>{ if(k in s) G.set[k]=+s[k]||0; }); bc(); }
+  else if(d.t==='start' && G.phase==='lobby') startGame();
+  else if(d.t==='next' && G.phase==='reveal') nextRound();
+  else if(d.t==='lobby'){ clearTimeout(HT); clearTimeout(AT); G.players=G.players.filter(p=>p.on); G.phase='lobby'; G.round=0; G.dl=G.adl=0; bc(); }
+  else if(d.t==='kick' && d.id!=='host'){ const c=N.conns.get(d.id); N.ban.add(d.id); if(c){ c._gone=true; try{ c.send({t:'kick'}); }catch(e){} setTimeout(()=>{ try{ c.close(); }catch(e){} },400); N.conns.delete(d.id); }
+   const p=G.players.find(x=>x.id===d.id); G.players=G.players.filter(x=>x.id!==d.id);
+   if(p&&G.phase!=='lobby'){ p.on=true; offline(d.id); } bc(); }
+ }
+}
+const online=()=>G.players.filter(p=>p.on!==false);
+function startGame(){
+ G.players=online();
+ if(G.mode==='classic'&&G.players.length<2) return toast(T('Для класики потрібно щонайменше двоє гравців'));
+ G.players.forEach(p=>p.score=0); G.round=0;
+ G.total=G.mode==='classic'?G.players.length*G.set.rounds:G.set.rounds;
+ nextRound();
+}
+async function nextRound(){
+ clearTimeout(HT); clearTimeout(AT); G.round++; G.guesses={}; G.t=null; G.res=null; G.dl=0; G.adl=0;
+ if(G.round>G.total){ G.phase='final'; return bc(); }
+ if(G.mode==='classic'){
+  const L=G.players.length; let h=null;
+  for(let i=0;i<L&&!h;i++){ const p=G.players[(G.round-1+i)%L]; if(p.on!==false) h=p; }
+  if(!h||online().length<2){ G.phase='final'; toast(T('Для класики потрібно щонайменше двоє гравців')); return bc(); }
+  G.hider=h.id; G.phase='hiding'; bc();
+ } else { G.hider=null; G.phase='prep'; bc(); const r=G.round;
+  let t=null; for(let i=0;i<3&&!t;i++){ try{ t=await randomSpot(G.set.region); }catch(e){} }
+  if(!G||G.round!==r) return;
+  if(!t){ toast(T('Не вдалося знайти місце')); G.phase='lobby'; return bc(); }
+  startSeek(t); }
+}
+function startSeek(spot){
+ G.t={pano:String(spot.pano||'').slice(0,200),lat:+spot.lat,lng:+spot.lng,h:+spot.h||0,r:REG[spot.r]?spot.r:G.set.region};
+ G.phase='seeking'; G.dl=G.set.timer?Date.now()+G.set.timer*1000:0;
+ clearTimeout(HT); if(G.set.timer) HT=setTimeout(()=>{ if(G&&G.phase==='seeking') reveal(); },G.set.timer*1000+2500);
+ bc();
+}
+const seekers=()=>G.players.filter(p=>p.id!==G.hider&&(p.on!==false||p.id in G.guesses));
+function checkAll(){ if(seekers().filter(p=>p.on!==false).every(p=>p.id in G.guesses)) reveal(); else bc(); }
+function reveal(){
+ clearTimeout(HT);
+ G.res=seekers().map(p=>{ const s=score(G.t,G.guesses[p.id]||null); p.score+=s.p; return {...s,name:p.name,c:p.c,id:p.id}; });
+ G.bonus=0;
+ if(G.mode==='classic'&&G.res.length){ const h=G.players.find(p=>p.id===G.hider); const avg=G.res.reduce((a,s)=>a+s.p,0)/G.res.length; G.bonus=Math.round((5000-avg)/2); if(h) h.score+=G.bonus; }
+ G.phase='reveal'; G.dl=0; G.adl=0;
+ if(G.set.auto){ G.adl=Date.now()+G.set.auto*1000; clearTimeout(AT); AT=setTimeout(()=>{ if(G&&G.phase==='reveal') nextRound(); },G.set.auto*1000); }
+ bc();
+}
+
+/* --- Гравець --- */
+async function joinRoom(code,re){
+ if(!re) busy(true,T('Під\'єднуюся до кімнати…'));
+ try{
+  const p=await openPeer(); Object.assign(N,{peer:p,host:false,me:S.pid,code,bye:false});
+  const c=p.connect(roomId(code),{reliable:true}); N.conn=c;
+  await new Promise((res,rej)=>{ c.on('open',res); p.on('error',e=>{ if(e.type==='peer-unavailable') rej(new Error(T('Кімнату {0} не знайдено',code))); }); setTimeout(()=>rej(new Error(T('Кімната не відповідає'))),12000); });
+  c.on('data',d=>{ if(N.conn!==c||!d) return; N.last=Date.now();
+   if(d.t==='state'){ G=d.G; G.dl=G.left?Date.now()+G.left:0; G.adl=G.aleft?Date.now()+G.aleft:0; render(); }
+   else if(d.t==='ping') c.send({t:'pong'});
+   else if(d.t==='chat') addChat(d.m);
+   else if(d.t==='chatlog'){ CHAT=Array.isArray(d.m)?d.m:[]; renderChat(); }
+   else if(d.t==='kick'){ N.bye=true; toast(T('Ведучий прибрав тебе з кімнати')); leave(); } });
+  c.on('close',()=>{ if(N.conn===c) connLost(); });
+  if(!re){ CHAT=[]; unread=0; }
+  N.last=Date.now(); c.send({t:'join',name:S.name,pid:S.pid});
+  clearInterval(HB); HB=setInterval(()=>{ if(N.conn&&!N.re&&Date.now()-N.last>14000) connLost(); },3000);
+ }catch(e){ if(re) throw e; toast(e.message||T('Не вдалося під\'єднатися')); leave(); }
+ finally{ if(!re) busy(false); }
+}
+async function connLost(){
+ if(N.bye||N.re||N.host) return; N.re=true; const old=N.peer; N.conn=null; try{ old&&old.destroy(); }catch(e){}
+ for(let i=1;i<=6&&!N.bye;i++){
+  net(T('Зв\'язок втрачено. Перепідключення… ({0}/6)',i)); await sleep(1500+i*500);
+  if(N.bye) break;
+  try{ await joinRoom(N.code,true); N.re=false; net(''); lastKey=''; toast(T('Знову в грі')); return; }catch(e){ try{ N.peer&&N.peer.destroy(); }catch(x){} }
+ }
+ N.re=false; net('');
+ if(!N.bye){ toast(T('Не вдалося повернутися в кімнату')); leave(); }
+}
+function leave(){ N.bye=true; stopTimer(); clearTimeout(HT); clearTimeout(AT); clearInterval(HB); net('');
+ const p=N.peer; N.peer=null; N.conn=null; N.conns.clear(); G=null; lastKey=''; CHAT=[]; unread=0;
+ $('#ch-box').hidden=true; renderChat(); try{ p&&p.destroy(); }catch(e){}
+ history.replaceState(null,'',location.href.split('#')[0]); home(); }
+function act(d){ if(N.host) hostMsg('host',d); else if(N.conn&&N.conn.open) N.conn.send(d); else toast(T('Зв\'язок втрачено. Перепідключення… ({0}/6)','…')); }
+
+/* --- Відображення стану кімнати (для всіх) --- */
+const nameOf=id=>(G.players.find(p=>p.id===id)||{}).name||T('Гравець');
+const lbl=()=>T('Раунд {0} з {1}',G.round,G.total);
+const offNote=p=>p.on===false?T('офлайн'):'';
+function board(){ const delta={}; (G.res||[]).forEach(s=>delta[s.id]=s.p); if(G.hider&&G.bonus) delta[G.hider]=G.bonus;
+ return [...G.players].sort((a,b)=>b.score-a.score).map(p=>({...p,d:delta[p.id]||0})); }
+function render(){
+ if(!G) return;
+ renderChat();
+ const key=G.phase+':'+G.round+':'+(G.phase==='lobby'?'':G.hider);
+ const fresh=key!==lastKey; lastKey=key; const me=N.me, host=N.host;
+ if(G.phase!=='seeking'&&G.phase!=='reveal') stopTimer();
+ if(G.phase==='lobby') return renderLobby(fresh);
+ if(G.phase==='hiding'){
+  if(me===G.hider){ if(fresh){ notify(T('Твоя черга ховатися')); showHide(T('Ти ховаєшся!')+' '+lbl(),G.set.region,spot=>{ showWait(T('Схованку обрано'),T('Чекаємо, поки інші завантажаться…')); act({t:'hide',spot}); }); } }
+  else showWait(T('{0} ховається…',nameOf(G.hider)),T('Не підглядай!')+' '+lbl(),G.players.map(p=>({...p,note:p.id===G.hider?T('ховається'):offNote(p)})));
+  return;
+ }
+ if(G.phase==='prep') return showWait(T('Гра ховає місце…'),lbl());
+ if(G.phase==='seeking'){
+  const list=seekers().map(p=>({...p,note:p.on===false?T('офлайн'):T((p.id in G.guesses)?'вгадав':'шукає…')}));
+  if(me===G.hider) return showWait(T('Тебе шукають!'),T('Дивись, хто вже поставив мітку.')+' '+lbl(),list);
+  if(fresh){ notify(T('Шукай!')); showSeek(G.t,G.mode==='classic'?T('Шукаємо: {0}',nameOf(G.hider)):T('Усі шукають'),lbl(),G.dl,g=>{ act({t:'guess',g}); $('#sk-wait').hidden=false; }); }
+  if(me in G.guesses){ $('#sk-wait').hidden=false; onMM=null; stopTimer(); }
+  const wait=seekers().filter(p=>p.on!==false&&!(p.id in G.guesses)).map(p=>p.name);
+  $('#sk-wt').textContent=wait.length?T('Ще шукають: {0}',wait.join(', ')):T('Усі відповіли');
+  return;
+ }
+ if(G.phase==='reveal'){
+  const last=G.round>=G.total;
+  if(fresh){
+   notify(T('Результати раунду'));
+   showResult(G.t,G.res,{title:G.mode==='classic'?T('Схованка: {0}',nameOf(G.hider)):T('Ось де це було'),sub:lbl(),
+    extra:G.mode==='classic'&&G.res.length?T('{0} отримує {1} бонусних очок за те, наскільки добре сховався.',nameOf(G.hider),pts(G.bonus)):'',
+    next:host?()=>act({t:'next'}):null,btn:T(last?'Підсумок':'Наступний раунд'),wait:host?'':T('Чекаємо на ведучого…'),board:board()});
+   stopTimer();
+   if(G.adl){ const tick=()=>{ const s=Math.max(0,Math.ceil((G.adl-Date.now())/1000)); $('#rs-w').textContent=T(last?'Підсумок через {0} с':'Наступний раунд через {0} с',s); }; tick(); tmr=setInterval(tick,500); }
+  }
+  return;
+ }
+ if(G.phase==='final'){
+  if(!fresh) return;
+  notify(T('Підсумок'));
+  const P=G.players.map(p=>({name:p.name,score:p.score}));
+  const win=[...P].sort((a,b)=>b.score-a.score)[0];
+  showFinal(P,{title:T('Переміг {0}',win?win.name:''),sub:T(MODE[G.mode])+' · '+T(REG[G.set.region].n),again:host?()=>act({t:'lobby'}):null});
+ }
+}
+function renderLobby(fresh){
+ if(fresh) show('lobby');
+ const host=N.host;
+ $('#lb-mode').textContent=T(MODE[G.mode]); $('#lb-code').textContent=G.code;
+ $('#lb-clink').hidden=!baseURL();
+ $('#lb-n').textContent='· '+G.players.length;
+ setList('#lb-pl',G.players.map(p=>({...p,kick:host&&p.id!=='host',note:(p.id==='host'?T('ведучий'):'')+(p.id===N.me?(p.id==='host'?' · '+T('ти'):T('ти')):'')})));
+ const rs=$('#lb-rnd');
+ const opts=G.mode==='classic'?[[1,T('Кожен ховається 1 раз')],[2,T('Кожен ховається 2 рази')],[3,T('Кожен ховається 3 рази')]]:[3,5,10].map(n=>[n,T('{0} раундів',n)]);
+ $('#lb-rl').textContent=T(G.mode==='classic'?'Скільки разів ховається кожен':'Раунди');
+ rs.innerHTML=opts.map(o=>'<option value="'+o[0]+'">'+o[1]+'</option>').join('');
+ $('#lb-reg').innerHTML=Object.entries(REG).map(([k,v])=>'<option value="'+k+'">'+esc(T(v.n))+'</option>').join('');
+ $('#lb-reg').value=G.set.region; rs.value=String(G.set.rounds); $('#lb-tm').value=String(G.set.timer); $('#lb-auto').value=String(G.set.auto||0);
+ ['#lb-reg','#lb-rnd','#lb-tm','#lb-auto'].forEach(s=>$(s).disabled=!host);
+ $('#lb-go').hidden=!host;
+ $('#lb-who').textContent=T(host?(G.mode==='classic'&&G.players.length<2?'Надішли код друзям — для класики потрібно щонайменше двоє.':'Коли всі зайдуть — тисни «Почати гру».'):'Правила обирає ведучий. Чекаємо, поки він почне гру…');
+}
+$('#lb-reg').onchange=()=>act({t:'set',set:{region:$('#lb-reg').value}});
+$('#lb-rnd').onchange=()=>act({t:'set',set:{rounds:+$('#lb-rnd').value}});
+$('#lb-tm').onchange=()=>act({t:'set',set:{timer:+$('#lb-tm').value}});
+$('#lb-auto').onchange=()=>act({t:'set',set:{auto:+$('#lb-auto').value}});
+$('#lb-go').onclick=()=>act({t:'start'});
+$('#lb-ccode').onclick=()=>copy(G.code);
+$('#lb-clink').onclick=()=>copy(baseURL()+'#'+G.code);
+$('#lb-pl').addEventListener('click',e=>{ const k=e.target.closest('[data-kick]'); if(k&&N.host) act({t:'kick',id:k.dataset.kick}); });
+
+/* ===== Головна, діалоги, навігація ===== */
+function renderBests(){
+ const rn=T(REG[S.region].n), b=[[T('Швидка гра')+' · '+rn,S.best['quick_'+S.region],T('з 25 000')],[T('Серія')+' · '+rn,S.best['streak_'+S.region],T('місць поспіль')],[T('Щоденне сьогодні'),S.daily[today()],T('з 25 000')],[T('Найкраще щоденне'),S.best.daily,T('з 25 000')]];
+ $('#bests').innerHTML=b.map(x=>'<div class="card"><b>'+(x[1]==null?'—':pts(x[1]))+'</b><span>'+esc(x[0])+' · '+x[2]+'</span></div>').join('');
+}
+function home(){ cur=null; stopTimer(); renderBests(); show('home'); }
+
+function ask(title,needCode,code){ return new Promise(res=>{
+ const d=$('#dlg'); $('#dlg-t').textContent=title; $('#dlg-name').value=S.name; $('#dlg-cf').hidden=!needCode; $('#dlg-code').value=code||''; $('#dlg-code').required=needCode;
+ $('#dlg-f').onsubmit=e=>{ e.preventDefault(); const name=$('#dlg-name').value.trim(); let c=$('#dlg-code').value.trim().toUpperCase(); const i=c.indexOf('#'); if(i>=0) c=c.slice(i+1);
+  if(!name) return toast(T('Введи ім\'я')); if(needCode&&!/^[A-Z0-9]{5}$/.test(c)) return toast(T('Код — 5 символів'));
+  S.name=name; save(); d.close(); res(c||true); };
+ $('#dlg-x').onclick=()=>{ d.close(); res(null); };
+ d.showModal(); (needCode&&S.name?$('#dlg-code'):$('#dlg-name')).focus();
+}); }
+
+const ACT={
+ 'host-classic':async()=>{ if(await ask(T('Створити кімнату'),false)) hostRoom('classic'); },
+ 'host-all':async()=>{ if(await ask(T('Створити кімнату'),false)) hostRoom('all'); },
+ join:async()=>{ const c=await ask(T('Увійти за кодом'),true); if(c) joinRoom(c); },
+ quick:()=>solo(runQuick), daily:()=>solo(runDaily), streak:()=>solo(runStreak)
+};
+function quit(){
+ stopTimer(); busy(false);
+ if(G){ leave(); return; }
+ if(cur){ const c=cur; cur=null; c.rej(new Quit()); } else home();
+}
+document.addEventListener('click',e=>{
+ const a=e.target.closest('[data-a]'); if(a){ ACT[a.dataset.a](); return; }
+ if(e.target.closest('[data-quit]')||e.target.closest('[data-leave]')){ quit(); return; }
+ const g=e.target.closest('[data-go]'); if(g){ if($('#home').hidden){ if(G||cur) return toast(T('Спершу вийди з гри')); home(); } document.getElementById(g.dataset.go).scrollIntoView({behavior:'smooth'}); }
+});
+$('#logo').onclick=()=>{ if(G||cur) return toast(T('Щоб вийти, натисни «Вийти»')); home(); };
+$('#fn-copy').onclick=()=>copy($('#fn-share').value);
+$('#units').value=S.units; $('#units').onchange=()=>{ S.units=$('#units').value; save(); };
+$('#dnum').textContent=new Date().getDate();
+const fillSoloReg=()=>{ $('#soloreg').innerHTML=Object.entries(REG).map(([k,v])=>'<option value="'+k+'">'+esc(T(v.n))+'</option>').join(''); $('#soloreg').value=REG[S.region]?S.region:'world'; };
+fillSoloReg(); $('#soloreg').onchange=()=>{ S.region=$('#soloreg').value; save(); renderBests(); };
+$('#lang').value=LANG;
+$('#lang').onchange=()=>{ LANG=$('#lang').value; S.lang=LANG; save(); applyStatic(); fillSoloReg(); renderBests();
+ TILES.forEach(t=>t.setUrl(baseURLt())); if(HCOV) HCOV.setUrl('https://mts{s}.googleapis.com/vt?hl='+LANG+'&lyrs=svv|cb_client:apiv3&style=40,18&x={x}&y={y}&z={z}');
+ if(G&&G.phase==='lobby') renderLobby(false); renderChat(); };
+applyStatic();
+window.addEventListener('beforeunload',e=>{ if(G&&N.host&&G.players.length>1){ e.preventDefault(); e.returnValue=''; } });
+
+home();
+loadSV();
+{ const h=location.hash.slice(1).toUpperCase(); if(/^[A-Z0-9]{5}$/.test(h)) ask(T('Увійти до кімнати {0}',h),true,h).then(c=>{ if(c) joinRoom(c); }); }
+}
+</script>
+</body>
+</html>
