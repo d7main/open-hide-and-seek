@@ -9,7 +9,12 @@
 <meta name="theme-color" content="#0d1430" media="(prefers-color-scheme: dark)">
 <meta property="og:type" content="website">
 <meta property="og:title" content="Open Hide and Seek">
-<meta property="og:description" content="A free, open-source hide-and-seek game on the world map. Hide anywhere, friends find you in Street View.">
+<meta property="og:description" content="Hide anywhere on Earth. Your friends hunt you down in Street View. Free, open source, no sign-up.">
+<meta property="og:url" content="https://d7main.github.io/open-hide-and-seek/">
+<meta property="og:image" content="https://d7main.github.io/open-hide-and-seek/docs/social.png">
+<meta property="og:image:width" content="1280">
+<meta property="og:image:height" content="640">
+<meta name="twitter:card" content="summary_large_image">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 30 36'%3E%3Cpath d='M15 35C15 35 2 21 2 13a13 13 0 0 1 26 0c0 8-13 22-13 22z' fill='%23ff6a3d'/%3E%3Ccircle cx='10.5' cy='13' r='3.6' fill='%23fff'/%3E%3Ccircle cx='19.5' cy='13' r='3.6' fill='%23fff'/%3E%3Ccircle cx='11.6' cy='13.8' r='1.7' fill='%2314234a'/%3E%3Ccircle cx='20.6' cy='13.8' r='1.7' fill='%2314234a'/%3E%3C/svg%3E">
 <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css" crossorigin="anonymous" referrerpolicy="no-referrer">
 <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -42,6 +47,7 @@
         <p class="eyebrow">Безкоштовна відкрита браузерна гра</p>
         <h1>Грай у хованки <span class="hl">по всьому світу.</span></h1>
         <p class="lead">Ховайся будь-де на планеті. Шукай друзів за підказками у Street View. Без акаунта, без реклами, без ключів.</p>
+        <p class="by"><a href="https://github.com/d7main/open-hide-and-seek" target="_blank" rel="noopener"><svg width="18" height="18" viewBox="0 0 16 16" aria-hidden="true"><path fill="currentColor" d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27s1.36.09 2 .27c1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.01 8.01 0 0 0 16 8c0-4.42-3.58-8-8-8"/></svg><span>Відкритий код на GitHub</span></a><span aria-hidden="true">·</span><span>Автор:</span> <a href="https://github.com/d7main" target="_blank" rel="noopener"><b>d7main</b></a></p>
 
         <div class="card panel">
           <p class="panel-h">З друзями онлайн</p>
@@ -116,6 +122,9 @@
       <div class="card"><span class="n">3</span><h3>Ближче — більше очок</h3><p>До 5000 очок за пошук. Хто сховався, отримує бонус, якщо його погано знайшли. Поки всі шукають тебе, ти бачиш їхні мітки на карті. Перемагає найбільший рахунок.</p></div>
     </div>
 
+    <h2 class="sub-h">Твоя ліга</h2>
+    <div class="card lg-card"><div id="league"></div><p class="note">Очки ліги (LP) додаються або знімаються після кожної гри: соло й онлайн. Ліга зберігається в цьому браузері.</p></div>
+
     <h2 class="sub-h">Твої рекорди</h2>
     <div class="bests" id="bests"></div>
 
@@ -133,7 +142,8 @@
       <div>
         <b>Open Hide and Seek</b>
         <p>Відкрита гра в хованки на мапі світу.</p>
-        <p class="note" style="color:#9aa6d0">Карти й панорами © Google · Мультиплеєр: PeerJS · by d7main</p>
+        <p>Відкритий код під ліцензією MIT · Автор: <a href="https://github.com/d7main" target="_blank" rel="noopener">d7main</a></p>
+        <p class="fine">Карти й панорами © Google · Мультиплеєр: PeerJS</p>
       </div>
       <a class="gh" href="https://github.com/d7main/open-hide-and-seek" target="_blank" rel="noopener"><svg width="20" height="20" viewBox="0 0 16 16" aria-hidden="true"><path fill="currentColor" d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27s1.36.09 2 .27c1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.01 8.01 0 0 0 16 8c0-4.42-3.58-8-8-8"/></svg><span>Відкритий код на GitHub</span></a>
     </div>
@@ -153,6 +163,10 @@
       <h3>Гравці <span id="lb-n" class="note"></span></h3>
       <ul class="plist" id="lb-pl"></ul>
     </div>
+    <div class="card lob" id="lb-sw" hidden>
+      <h3>Таблиця кімнати</h3>
+      <div id="lb-season" class="sb"></div>
+    </div>
     <div class="card lob">
       <h3>Правила</h3>
       <div class="sets">
@@ -160,6 +174,7 @@
         <label class="field"><span>Раунди</span><select id="lb-rnd"></select></label>
         <label class="field"><span>Час на пошук</span><select id="lb-tm"><option value="60">1 хвилина</option><option value="90">1,5 хвилини</option><option value="120">2 хвилини</option><option value="180">3 хвилини</option><option value="300">5 хвилин</option><option value="0">Без обмежень</option></select></label>
         <label class="field"><span>Автоперехід до наступного раунду</span><select id="lb-auto"><option value="0">Вимкнено</option><option value="10">Через 10 с</option><option value="20">Через 20 с</option><option value="30">Через 30 с</option></select></label>
+        <label class="field" id="lb-livef"><span>Ховач дивиться пошук наживо</span><select id="lb-live"><option value="1">Пропонувати шукачам</option><option value="0">Вимкнено</option></select></label>
       </div>
       <p class="note" id="lb-who"></p>
       <div class="actions"><button class="btn" id="lb-go">Почати гру</button><button class="btn alt" data-quit>Вийти з кімнати</button></div>
@@ -201,13 +216,14 @@
     <span class="tag" id="tmr" hidden></span>
     <span class="sp"></span>
     <span class="hint">Enter — вгадати</span>
-    <button class="btn alt sm" id="sk-start">На старт</button>
+    <button class="btn alt sm" id="sk-start" aria-label="На старт"><svg width="18" height="18" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12a8 8 0 1 0 2.6-5.9M4 4v5h5" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/></svg><span class="lbl">На старт</span></button>
     <button class="btn alt sm" data-quit>Вийти</button>
   </div>
   <div id="mm">
     <div id="mm-map"></div>
     <div class="r"><button class="btn" id="sk-go" disabled>Постав мітку</button><button class="btn dk" id="mm-size">Більше</button></div>
   </div>
+  <div id="sk-ask" class="ask-bar" hidden><span id="sk-ask-t"></span><button class="btn sm" id="sk-ask-ok">Показати екран</button><button class="btn alt sm" id="sk-ask-no">Ні</button></div>
   <div id="sk-wait" hidden><div class="card"><h3>Відповідь прийнято</h3><p class="note" id="sk-wt" style="font-size:16px"></p></div></div>
 </section>
 
@@ -230,6 +246,7 @@
     <h2 id="fn-t"></h2>
     <p class="note" id="fn-s" style="font-size:16px"></p>
     <div class="board" id="fn-b"></div>
+    <div id="fn-lg" hidden></div>
     <div class="prow" id="fn-share-row"><input type="text" id="fn-share" readonly aria-label="Текст, щоб поділитися"><button class="btn alt" id="fn-copy">Копіювати</button></div>
     <div class="actions"><button class="btn" id="fn-again">Ще раз</button><button class="btn alt" data-quit>На головну</button></div>
   </div>
@@ -242,6 +259,7 @@
     <h2 id="w-t"></h2>
     <p id="w-s" class="note"></p>
     <p class="note" id="w-i"></p>
+    <div id="w-tv" class="wtv" hidden aria-live="polite"></div>
     <ul class="plist" id="w-pl"></ul>
     <div class="actions"><button class="btn alt" data-quit>Вийти</button></div>
   </div>

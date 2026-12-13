@@ -58,6 +58,8 @@ if (S.units !== 'mi') S.units = 'km';
 if (!REG[S.region]) S.region = 'world';
 if (!isObj(S.best)) S.best = {};
 if (!isObj(S.daily)) S.daily = {};
+const clampLP = v => Math.max(0, Math.min(99999, Math.round(+v || 0)));
+S.lp = clampLP(S.lp);
 const save = () => { try { localStorage.setItem(LS_KEY, JSON.stringify(S)); } catch (e) { /* private mode */ } };
 
 /* ==========================================================================
@@ -265,6 +267,15 @@ function mkMap(el) {
   TILES.push(t);
   return m;
 }
+/* Fit a map once its screen is laid out. A hidden map has no size, and fitting it then breaks Leaflet. */
+function refit(m, fit, tries = 25) {
+  setTimeout(() => {
+    const el = m.getContainer();
+    if (!el.clientWidth || !el.clientHeight) { if (tries > 0) refit(m, fit, tries - 1); return; }
+    m.invalidateSize(); fit();
+  }, tries === 25 ? 40 : 200);
+}
+const dropLayer = l => { try { l.remove(); } catch (e) { /* already gone */ } };
 const regBounds = r => L.latLngBounds(REG[r].boxes.flatMap(b => [[b[1], b[0]], [b[3], b[2]]]));
 const dot = c => L.divIcon({ className: 'pin', html: '<span style="background:' + esc(c) + '"></span>', iconSize: [24, 24], iconAnchor: [12, 12] });
 const flag = L.divIcon({
@@ -293,8 +304,9 @@ function setList(sel, list) {
   $(sel).innerHTML = list.map(p =>
     '<li' + (p.on === false ? ' class="off"' : '') + '>' +
       '<span class="av" style="background:' + esc(p.c) + '">' + esc((p.name || '?')[0].toUpperCase()) + '</span>' +
-      '<span>' + esc(p.name) + '</span>' +
+      '<span class="nm">' + esc(p.name) + (p.lp != null ? badge(p.lp) : '') + '</span>' +
       (p.note ? '<em>' + esc(p.note) + '</em>' : '') +
+      (p.ask ? '<button class="btn alt sm ask" data-ask="' + esc(p.id) + '">' + esc(T('Попросити екран')) + '</button>' : '') +
       (p.kick ? '<button class="kick" data-kick="' + esc(p.id) + '" aria-label="' + esc(T('Прибрати {0}', p.name)) + '">×</button>' : '') +
     '</li>').join('');
 }
@@ -325,15 +337,15 @@ function showHide(title, rk, cb) {
   $('#hinfo').textContent = T('Клацни на блакитну лінію на карті — там є Street View. Гра візьме найближчу панораму.');
   $('#h-ok').disabled = true;
   $('#hpano').classList.add('empty');
-  if (hmMk) { hmMk.remove(); hmMk = null; }
-  setTimeout(() => { HM.invalidateSize(); HM.fitBounds(regBounds(rk)); }, 40);
+  if (hmMk) { dropLayer(hmMk); hmMk = null; }
+  refit(HM, () => HM.fitBounds(regBounds(rk)));
 
   let spot = null;
   const live = () => sess === hideSession;
   const use = d => {
     spot = { ...d, r: rk };
     $('#h-dir').value = String(d.h || 0);
-    if (hmMk) hmMk.remove();
+    if (hmMk) dropLayer(hmMk);
     hmMk = L.marker([d.lat, d.lng], { icon: flag }).addTo(HM);
     $('#hpano').classList.remove('empty');
     panoIn('#hpano', { ...spot, h: +$('#h-dir').value });
@@ -375,13 +387,14 @@ function showHide(title, rk, cb) {
 function showSeek(t, who, label, dl, cb, onPin) {
   show('seek');
   $('#sk-wait').hidden = true;
+  $('#sk-ask').hidden = true;
   $('#sk-who').textContent = who;
   $('#sk-round').textContent = label;
   panoIn('#pano', t);
   if (!MM) { MM = mkMap($('#mm-map')); MM.on('click', e => onMM && onMM(e.latlng)); }
-  if (mmMk) { mmMk.remove(); mmMk = null; }
+  if (mmMk) { dropLayer(mmMk); mmMk = null; }
   $('#mm').classList.remove('big'); $('#mm-size').textContent = T('Більше');
-  setTimeout(() => { MM.invalidateSize(); MM.fitBounds(regBounds(t.r)); }, 40);
+  refit(MM, () => MM.fitBounds(regBounds(t.r)));
 
   let guess = null, sent = false;
   const go = $('#sk-go');
@@ -437,11 +450,11 @@ function showWatch(t, fresh, seekers) {
     if (wLayer) wLayer.remove();
     wLayer = L.layerGroup().addTo(WM); wMk = {};
     L.marker([t.lat, t.lng], { icon: flag, zIndexOffset: 1000 }).addTo(wLayer);
-    setTimeout(() => { WM.invalidateSize(); WM.fitBounds(regBounds(t.r)); }, 40);
+    refit(WM, () => WM.fitBounds(regBounds(t.r)));
   }
   $('#w-t').textContent = T('Тебе шукають!');
   $('#w-s').textContent = roundLabel();
-  $('#w-i').textContent = T('Дивись, хто вже поставив мітку.');
+  $('#w-i').textContent = T('Мітки шукачів рухаються наживо. Попроси когось показати екран, щоб бачити, як він шукає.');
   const seen = {};
   seekers.forEach(sk => {
     const g = sk.g; seen[sk.id] = 1;
@@ -455,8 +468,14 @@ function showWatch(t, fresh, seekers) {
   setList('#w-pl', seekers.map(sk => ({
     ...sk,
     note: sk.on === false ? T('офлайн') : sk.fin ? T('вгадав') + (sk.g ? ' · ' + fmt(hav(t, sk.g)) : '') : T('шукає…'),
+    ask: sk.cs && sk.on !== false && !sk.fin && !SH.remote.has(sk.id),
   })));
+  renderTV();
 }
+$('#w-pl').addEventListener('click', e => {
+  const b = e.target.closest('[data-ask]'); if (!b) return;
+  act({ t: 'askview', to: b.dataset.ask }); b.disabled = true; toast(T('Запит надіслано'));
+});
 
 /* --- Round result: map with lines from each guess to its target --- */
 function showResult(t, res, o) {
@@ -479,12 +498,11 @@ function showResult(t, res, o) {
     L.marker([s.g.lat, s.g.lng], { icon: dot(s.c) }).bindTooltip(esc(s.name)).addTo(rLayer);
     all.push([s.g.lat, s.g.lng]);
   });
-  setTimeout(() => {
-    RM.invalidateSize();
+  refit(RM, () => {
     if (all.length > 1) RM.fitBounds(all, { padding: [60, 60], maxZoom: 16 });
     else if (all.length) RM.setView(all[0], 13);
     else RM.fitBounds(regBounds('world'));
-  }, 40);
+  });
   $('#rs-t').textContent = o.title;
   $('#rs-s').textContent = o.sub || '';
   $('#rs-rows').innerHTML = [...res].sort((a, b) => b.p - a.p).map(s =>
@@ -509,14 +527,60 @@ function showFinal(players, o) {
   $('#fn-t').textContent = o.title;
   $('#fn-s').textContent = o.sub || '';
   $('#fn-b').innerHTML = P.map((p, i) =>
-    '<div><span class="rk">' + (i + 1) + '</span><span>' + esc(p.name) + '</span><b>' + esc(p.label ?? pts(p.score)) + '</b></div>').join('');
+    '<div><span class="rk">' + (i + 1) + '</span><span>' + esc(p.name) + (p.lp != null ? ' ' + badge(p.lp) : '') + '</span><b>' + esc(p.label ?? pts(p.score)) + '</b></div>').join('');
   $('#fn-share-row').hidden = !o.share;
   $('#fn-share').value = o.share || '';
   $('#fn-again').hidden = !o.again;
   $('#fn-again').onclick = o.again || null;
+  const lg = $('#fn-lg'), L = o.league;
+  lg.hidden = !L;
+  if (L) {
+    const d = L.delta;
+    lg.innerHTML = (d == null ? '' : '<p class="lg-d ' + (d >= 0 ? 'up' : 'dn') + '">' + (d >= 0 ? '+' : '−') + esc(T('{0} LP', Math.abs(d))) +
+      (L.up ? ' · ' + esc(T('Нова ліга: {0}!', T(tierOf(S.lp).n))) : '') + '</p>') + leagueHTML(S.lp);
+  }
   show('fin');
-  if (o.party) setTimeout(confetti, 250);
+  if (o.party || (L && L.up)) setTimeout(confetti, 250);
 }
+
+/* ==========================================================================
+   League: a personal rank kept in this browser. League points (LP) go up or down
+   after every finished game. There is no server, so it's for bragging rights only.
+   ========================================================================== */
+const TIERS = [
+  { n: 'Новачок', lp: 0, c: '#8a94a8' },
+  { n: 'Бронза', lp: 100, c: '#c27a3e' },
+  { n: 'Срібло', lp: 300, c: '#8796b0' },
+  { n: 'Золото', lp: 600, c: '#d99a00' },
+  { n: 'Платина', lp: 1000, c: '#0f9f96' },
+  { n: 'Діамант', lp: 1500, c: '#3a7bff' },
+  { n: 'Легенда', lp: 2200, c: '#7c5cff' },
+];
+const tierIdx = lp => { let i = 0; while (i + 1 < TIERS.length && lp >= TIERS[i + 1].lp) i++; return i; };
+const tierOf = lp => TIERS[tierIdx(lp || 0)];
+const badge = lp => { const t = tierOf(lp); return '<i class="lg" style="--c:' + t.c + '">' + esc(T(t.n)) + '</i>'; };
+const shield = c => '<svg class="shield" viewBox="0 0 40 46" aria-hidden="true"><path d="M20 2 37 8v14c0 11-7.5 18.5-17 22C10.5 40.5 3 33 3 22V8z" fill="' + c + '"/><path d="M20 10.5l3.2 6.5 7.1 1-5.2 5 1.3 7.1L20 26.7l-6.4 3.4 1.3-7.1-5.2-5 7.1-1z" fill="#fff" fill-opacity=".92"/></svg>';
+function leagueHTML(lp) {
+  const i = tierIdx(lp), t = TIERS[i], nx = TIERS[i + 1];
+  const pct = nx ? Math.round((lp - t.lp) / (nx.lp - t.lp) * 100) : 100;
+  return '<div class="league" style="--c:' + t.c + '">' + shield(t.c) +
+    '<div><b>' + esc(T(t.n)) + '</b><span>' + esc(T('{0} LP', pts(lp))) +
+    (nx ? ' · ' + esc(T('до ліги «{0}»: {1} LP', T(nx.n), pts(nx.lp - lp))) : '') + '</span>' +
+    '<div class="bar"><i style="width:' + pct + '%"></i></div></div></div>';
+}
+/** Apply an LP change (once per game key). Returns what changed, for the final screen. */
+function addLP(delta, key) {
+  if (key && S.lastGame === key) return null;
+  const before = tierIdx(S.lp);
+  delta = Math.max(-S.lp, Math.round(delta));
+  S.lp = clampLP(S.lp + delta);
+  if (key) S.lastGame = key;
+  save();
+  const after = tierIdx(S.lp);
+  return { delta, up: after > before };
+}
+/* A solo game of 5 places: 10,000 points is par. */
+const soloLP = total => (total - 10000) / 300;
 
 /* ==========================================================================
    Solo modes
@@ -576,7 +640,7 @@ async function runQuick(alive) {
     title: T('{0} очок', pts(total)),
     sub: T('Швидка гра') + ' · ' + T(REG[r].n) + (rec ? ' · ' + T('новий рекорд!') : ''),
     share: T('Я набрав {0} з 25 000 в Open Hide and Seek ({1})', pts(total), T(REG[r].n)) + shareLink(),
-    again: () => solo(runQuick), party: rec && total > 0,
+    again: () => solo(runQuick), party: rec && total > 0, league: addLP(soloLP(total)),
   });
 }
 async function runDaily(alive) {
@@ -604,7 +668,7 @@ async function runDaily(alive) {
   save();
   showFinal([{ name: T('Ти'), score: total }], {
     title: T('{0} очок', pts(total)), sub: T('Щоденне полювання') + ' · ' + dk + (rec ? ' · ' + T('новий рекорд!') : ''),
-    share: shareTxt(total), party: rec && total > 0,
+    share: shareTxt(total), party: rec && total > 0, league: addLP(soloLP(total)),
   });
 }
 async function runStreak(alive) {
@@ -628,7 +692,7 @@ async function runStreak(alive) {
   showFinal([{ name: T('Ти'), score: n, label: String(n) }], {
     title: T('Серія: {0}', n), sub: T(REG[r].n) + (rec ? ' · ' + T('новий рекорд!') : ''),
     share: T('Моя серія в Open Hide and Seek ({0}): {1}', T(REG[r].n), n) + shareLink(),
-    again: () => solo(runStreak), party: rec && n > 0,
+    again: () => solo(runStreak), party: rec && n > 0, league: addLP(n * 6 - 12),
   });
 }
 const shareLink = () => baseURL() ? ' ' + baseURL() : '';
@@ -643,6 +707,7 @@ const N = {
   peer: null, host: false, conns: new Map(), conn: null, me: '', code: '',
   seen: new Map(), ban: new Set(), bye: false, re: false, last: 0,
   hid: '', hidSpot: null, // the round we hid in (gid:round) and the spot, to resend after a reconnect
+  brb: false,             // the host said it is reloading: wait longer for it
 };
 let G = null, lastKey = '', HT = null, AT = null, HB = null, CHAT = [], unread = 0;
 let session = 0; // bumped by leave(), so a room that is still connecting can tell it was abandoned
@@ -733,7 +798,20 @@ function stopShare() {
 }
 $('#sh-btn').onclick = () => { if (SH.stream) stopShare(); else startShare(); };
 /* While you are hiding the stream is blanked, so nobody sees your hiding spot. */
-function gateShare() { if (!SH.stream) return; const on = !!G && G.phase !== 'hiding'; SH.stream.getVideoTracks().forEach(t => { t.enabled = on; }); }
+/* It is also blanked while you are the one being sought: your screen shows your own spot. */
+function gateShare() {
+  if (!SH.stream) return;
+  const on = !!G && G.phase !== 'hiding' && !(G.phase === 'seeking' && G.hider === N.me);
+  SH.stream.getVideoTracks().forEach(t => { t.enabled = on; });
+}
+/* The hider asked (or the room is set up) to watch this seeker: offer a one-click share. */
+function askShare(from) {
+  if (!canShare || SH.stream || !visible('seek')) return;
+  $('#sk-ask-t').textContent = T('{0} хоче бачити, як ти шукаєш', from);
+  $('#sk-ask').hidden = false;
+}
+$('#sk-ask-ok').onclick = () => { $('#sk-ask').hidden = true; startShare(); };
+$('#sk-ask-no').onclick = () => { $('#sk-ask').hidden = true; };
 function callAll() {
   if (!SH.stream || !G || !N.peer) return;
   for (const p of G.players) {
@@ -749,12 +827,16 @@ function callAll() {
 function onCall(call) {
   const pid = call.metadata && String(call.metadata.pid || ''); if (!pid || !G) return;
   try { call.answer(); } catch (e) { return; }
-  call.on('stream', s => { SH.remote.set(pid, { s, call }); renderTV(); });
+  call.on('stream', s => { SH.remote.set(pid, { s, call }); if (G) render(); else renderTV(); });
   call.on('close', () => { const r = SH.remote.get(pid); if (r && r.call === call) { SH.remote.delete(pid); renderTV(); } });
 }
 /* Show only the screens of the people who are looking for YOU right now. */
 function renderTV() {
-  const box = $('#tv');
+  // on the watch screen the videos sit in the side panel, elsewhere they float
+  const docked = visible('watch');
+  const box = docked ? $('#w-tv') : $('#tv'), other = docked ? $('#tv') : $('#w-tv');
+  [...other.children].forEach(f => box.append(f));
+  other.hidden = true;
   let ids = [];
   if (G && G.mode === 'classic' && G.phase === 'seeking' && G.assign) ids = Object.keys(G.assign).filter(id => G.assign[id] === N.me && SH.remote.has(id));
   box.hidden = !ids.length;
@@ -767,7 +849,8 @@ function renderTV() {
       f.onclick = () => f.classList.toggle('big'); box.append(f);
     }
     const v = f.querySelector('video'), st = SH.remote.get(id).s;
-    if (v.srcObject !== st) { v.srcObject = st; v.play().catch(() => {}); }
+    if (v.srcObject !== st) v.srcObject = st;
+    if (v.paused) v.play().catch(() => {});
     f.querySelector('figcaption').textContent = T('{0} шукає тебе', nameOf(id));
   });
 }
@@ -786,18 +869,11 @@ async function hostRoom(mode) {
     if (!p) throw new Error(T('Не вдалося створити кімнату'));
     Object.assign(N, { peer: p, host: true, me: 'host', code, bye: false, hid: '', hidSpot: null });
     N.ban.clear(); N.conns.clear(); CHAT = []; unread = 0;
-    p.on('connection', c => {
-      c.on('data', d => onHostData(c, d));
-      c.on('close', () => lost(c));
-      c.on('error', () => lost(c));
-    });
-    p.on('call', onCall);
-    p.on('disconnected', () => { try { if (!p.destroyed) p.reconnect(); } catch (e) { /* ignore */ } });
-    clearInterval(HB); HB = setInterval(heartbeat, 4000);
+    hostPeer(p);
     G = {
-      code, mode, gid: '', phase: 'lobby',
-      players: [{ id: 'host', name: S.name, score: 0, c: COLORS[0], on: true, peer: p.id }],
-      set: { region: S.region, rounds: mode === 'classic' ? 1 : 5, timer: 120, auto: 0 },
+      code, mode, gid: '', phase: 'lobby', season: {},
+      players: [{ id: 'host', name: S.name, score: 0, c: COLORS[0], on: true, peer: p.id, cs: canShare, lp: S.lp }],
+      set: { region: S.region, rounds: mode === 'classic' ? 1 : 5, timer: 120, auto: 0, live: 1 },
       round: 0, total: 0, sub: 0, hider: null, t: null, spots: {}, order: [], P: [], assign: {}, pins: {}, guesses: {},
       res: null, dl: 0, adl: 0, cidx: 1,
     };
@@ -807,6 +883,52 @@ async function hostRoom(mode) {
     if (my !== session) return;
     busy(false);
     toast(e.message || T('Не вдалося створити кімнату'));
+    leave();
+  }
+}
+function hostPeer(p) {
+  p.on('connection', c => {
+    c.on('data', d => onHostData(c, d));
+    c.on('close', () => lost(c));
+    c.on('error', () => lost(c));
+  });
+  p.on('call', onCall);
+  p.on('disconnected', () => { try { if (!p.destroyed) p.reconnect(); } catch (e) { /* ignore */ } });
+  clearInterval(HB); HB = setInterval(heartbeat, 4000);
+}
+/* After the host reloads the page: take the same room id again and carry on from the saved state. */
+async function restoreHost(saved) {
+  const my = ++session;
+  busy(true, T('Відновлюю кімнату…'), leave);
+  try {
+    let p = null;
+    for (let i = 0; i < 12 && !p; i++) { // the old tab's id can take a few seconds to be released
+      try { p = await openPeer(roomId(saved.G.code)); } catch (e) { if (e.type !== 'unavailable-id' && i > 2) throw e; await sleep(1500); }
+      if (my !== session) { if (p) p.destroy(); return; }
+    }
+    if (!p) throw new Error(T('Не вдалося відновити кімнату'));
+    Object.assign(N, { peer: p, host: true, me: 'host', code: saved.G.code, bye: false, hid: saved.hid || '', hidSpot: saved.hidSpot || null });
+    N.ban = new Set(saved.ban || []); N.conns.clear(); N.seen.clear();
+    CHAT = Array.isArray(saved.chat) ? saved.chat : []; unread = 0;
+    hostPeer(p);
+    G = saved.G;
+    const me = G.players.find(x => x.id === 'host');
+    if (me) Object.assign(me, { peer: p.id, on: true, lp: S.lp, cs: canShare });
+    // the others get 30 s to reconnect before they count as offline
+    setTimeout(() => {
+      if (!G || N.peer !== p) return;
+      G.players.forEach(x => { if (x.id !== 'host' && !N.conns.has(x.id)) offline(x.id); });
+    }, 30000);
+    const now = Date.now();
+    if (G.phase === 'seeking' && G.dl) HT = setTimeout(() => { if (G && G.phase === 'seeking') reveal(); }, Math.max(0, G.dl - now) + 2500);
+    if (G.phase === 'reveal' && G.adl) AT = setTimeout(() => { if (G && G.phase === 'reveal') advance(); }, Math.max(0, G.adl - now));
+    busy(false); lastKey = '';
+    toast(T('Кімнату відновлено'));
+    if (G.phase === 'prep') { G.round--; nextRound(); } else bc();
+  } catch (e) {
+    if (my !== session) return;
+    busy(false);
+    toast(e.message || T('Не вдалося відновити кімнату'));
     leave();
   }
 }
@@ -821,12 +943,12 @@ function onHostData(c, d) {
     const p = G.players.find(x => x.id === id);
     if (p) {
       if (!p.on) toast(T('{0} повернувся', p.name));
-      p.on = true; p.peer = c.peer;
+      Object.assign(p, { on: true, peer: c.peer, cs: !!d.cs, lp: clampLP(d.lp) });
     } else {
       let name = String(d.name || T('Гравець')).slice(0, 20).trim() || T('Гравець');
       const base = name; let k = 2;
       while (G.players.some(x => x.name === name)) name = base + ' ' + (k++);
-      G.players.push({ id, name, score: 0, c: COLORS[G.cidx++ % COLORS.length], on: true, peer: c.peer });
+      G.players.push({ id, name, score: 0, c: COLORS[G.cidx++ % COLORS.length], on: true, peer: c.peer, cs: !!d.cs, lp: clampLP(d.lp) });
       toast(T('{0} приєднався', name));
     }
     try { c.send({ t: 'chatlog', m: CHAT }); } catch (e) { /* ignore */ }
@@ -877,6 +999,7 @@ let pinTimer = null;
 function pinBc() { if (pinTimer) return; pinTimer = setTimeout(() => { pinTimer = null; if (G && G.phase === 'seeking') bc(); }, 350); }
 function bc() {
   for (const [id, c] of N.conns) { try { if (c.open) c.send({ t: 'state', G: pub(id) }); } catch (e) { /* ignore */ } }
+  saveSession();
   render();
 }
 const validLL = g => g && isFinite(g.lat) && isFinite(g.lng) && Math.abs(g.lat) <= 90;
@@ -893,6 +1016,12 @@ function hostMsg(id, d) {
   } else if (d.t === 'pin' && G.phase === 'seeking' && G.mode === 'classic' && id in G.assign && !(id in G.guesses)) {
     if (!validLL(d.g)) return;
     G.pins[id] = { lat: +d.g.lat, lng: +d.g.lng }; pinBc();
+  } else if (d.t === 'askview' && G.phase === 'seeking' && G.hider === id && G.assign[d.to] === id) {
+    const from = pl(id).name; // relay the hider's request to that seeker
+    if (d.to === 'host') askShare(from);
+    else { const c = N.conns.get(d.to); try { if (c && c.open) c.send({ t: 'askview', from }); } catch (e) { /* ignore */ } }
+  } else if (d.t === 'lp' && me) {
+    me.lp = clampLP(d.lp);
   } else if (d.t === 'chat' && me) {
     const x = String(d.x || '').slice(0, 200).trim(); if (!x) return;
     const m = { n: me.name, c: me.c, x }; sendAll({ t: 'chat', m }); addChat(m);
@@ -903,6 +1032,7 @@ function hostMsg(id, d) {
       if (ROUNDS[G.mode].includes(+s.rounds)) G.set.rounds = +s.rounds;
       if ('timer' in s) G.set.timer = Math.max(0, Math.min(600, +s.timer || 0));
       if ('auto' in s) G.set.auto = Math.max(0, Math.min(60, +s.auto || 0));
+      if ('live' in s) G.set.live = +s.live ? 1 : 0;
       bc();
     } else if (d.t === 'start' && G.phase === 'lobby') startGame();
     else if (d.t === 'next' && G.phase === 'reveal') advance();
@@ -936,7 +1066,7 @@ async function nextRound() {
   clearTimeout(HT); clearTimeout(AT);
   G.round++; G.sub = 0; G.guesses = {}; G.t = null; G.res = null; G.dl = 0; G.adl = 0;
   G.assign = {}; G.pins = {}; G.hider = null; G.spots = {};
-  if (G.round > G.total) { G.phase = 'final'; return bc(); }
+  if (G.round > G.total) return finishGame();
   if (G.mode === 'classic') {
     G.order = online().map(p => p.id);
     if (G.order.length < 2) { G.phase = 'final'; toast(T('Для класики потрібно щонайменше двоє гравців')); return bc(); }
@@ -951,6 +1081,18 @@ async function nextRound() {
     G.t = { pano: String(t.pano || ''), lat: +t.lat, lng: +t.lng, h: +t.h || 0, r: REG[t.r] ? t.r : G.set.region };
     beginSeek();
   }
+}
+/* End of a full game: record it in the room's running table (wins, games, points). */
+function finishGame() {
+  G.phase = 'final';
+  G.season = G.season || {};
+  [...G.players].sort((a, b) => b.score - a.score).forEach((p, i) => {
+    const s = G.season[p.id] || (G.season[p.id] = { w: 0, g: 0, s: 0 });
+    Object.assign(s, { n: p.name, c: p.c });
+    s.g++; s.s += p.score;
+    if (i === 0 && p.score > 0) s.w++;
+  });
+  bc();
 }
 function checkHidden() {
   const ready = G.order.filter(id => G.spots[id]);
@@ -1004,7 +1146,7 @@ const lastStep = () => G.round >= G.total && (G.mode !== 'classic' || G.sub >= G
 function advance() { clearTimeout(AT); if (G.mode === 'classic' && G.sub < G.P.length) startSub(G.sub + 1); else nextRound(); }
 
 /* ---------------------------- Player side ---------------------------- */
-async function joinRoom(code, re) {
+async function joinRoom(code, re, resume) {
   const my = re ? session : ++session;
   if (!re) busy(true, T('Під\'єднуюся до кімнати…'), leave);
   let p = null;
@@ -1012,6 +1154,7 @@ async function joinRoom(code, re) {
     p = await openPeer();
     if (my !== session) { p.destroy(); if (re) throw new Quit(); return; }
     Object.assign(N, { peer: p, host: false, me: S.pid, code, bye: false });
+    if (!re) N.brb = false;
     p.on('call', onCall);
     const c = p.connect(roomId(code), { reliable: true });
     N.conn = c;
@@ -1024,17 +1167,21 @@ async function joinRoom(code, re) {
     c.on('data', d => {
       if (N.conn !== c || !d) return;
       N.last = Date.now();
-      if (d.t === 'state') { G = d.G; G.dl = G.left ? Date.now() + G.left : 0; G.adl = G.aleft ? Date.now() + G.aleft : 0; render(); }
+      if (d.t === 'state') { G = d.G; G.dl = G.left ? Date.now() + G.left : 0; G.adl = G.aleft ? Date.now() + G.aleft : 0; saveSession(); render(); }
       else if (d.t === 'ping') c.send({ t: 'pong' });
       else if (d.t === 'chat') addChat(d.m);
       else if (d.t === 'chatlog') { CHAT = Array.isArray(d.m) ? d.m : []; renderChat(); }
       else if (d.t === 'kick') { N.bye = true; toast(T('Ведучий прибрав тебе з кімнати')); leave(); }
       else if (d.t === 'bye') { N.bye = true; toast(T('Ведучий закрив кімнату')); leave(); }
+      else if (d.t === 'brb') N.brb = true;
+      else if (d.t === 'askview') askShare(String(d.from || ''));
     });
     c.on('close', () => { if (N.conn === c) connLost(); });
-    if (!re) { CHAT = []; unread = 0; N.hid = ''; N.hidSpot = null; }
+    if (!re) { CHAT = []; unread = 0; }
+    if (!re && !resume) { N.hid = ''; N.hidSpot = null; }
     N.last = Date.now();
-    c.send({ t: 'join', name: S.name, pid: S.pid });
+    c.send({ t: 'join', name: S.name, pid: S.pid, cs: canShare, lp: S.lp });
+    saveSession();
     SH.calls.clear();
     clearInterval(HB);
     HB = setInterval(() => { if (N.conn && !N.re && Date.now() - N.last > 14000) connLost(); }, 3000);
@@ -1052,22 +1199,24 @@ async function connLost() {
   N.re = true;
   const old = N.peer; N.conn = null;
   try { if (old) old.destroy(); } catch (e) { /* ignore */ }
-  for (let i = 1; i <= 6 && !N.bye; i++) {
-    net(T('Зв\'язок втрачено. Перепідключення… ({0}/6)', i));
-    await sleep(1500 + i * 500);
+  // if the host said it is reloading, give it about a minute to come back
+  for (let i = 1, max = N.brb ? 25 : 10; i <= max && !N.bye; i++) {
+    net(N.brb ? T('Ведучий оновлює сторінку. Чекаємо… ({0})', i) : T('Зв\'язок втрачено. Перепідключення… ({0}/{1})', i, max));
+    await sleep(N.brb ? 2500 : Math.min(4000, 1000 + i * 500));
     if (N.bye) break;
     try {
       await joinRoom(N.code, true);
-      N.re = false; net(''); lastKey = ''; toast(T('Знову в грі'));
+      N.re = false; N.brb = false; net(''); lastKey = ''; toast(T('Знову в грі'));
       return;
     } catch (e) { try { if (N.peer) N.peer.destroy(); } catch (x) { /* ignore */ } }
   }
   N.re = false; net('');
-  if (!N.bye) { toast(T('Не вдалося повернутися в кімнату')); leave(); }
+  if (!N.bye) { toast(T(N.brb ? 'Ведучий не повернувся' : 'Не вдалося повернутися в кімнату')); leave(); }
 }
 function leave() {
   session++;
   if (N.host && G) sendAll({ t: 'bye' });
+  dropSession();
   N.bye = true; stopTimer(); clearTimeout(HT); clearTimeout(AT); clearInterval(HB); net(''); stopShare(); busy(false);
   SH.remote.forEach(r => { try { r.call.close(); } catch (e) { /* ignore */ } });
   SH.remote.clear();
@@ -1149,6 +1298,7 @@ function render() {
       let lastPin = 0;
       showSeek(t, label, roundLabel(), G.dl, g => { act({ t: 'guess', g }); $('#sk-wait').hidden = false; },
         G.mode === 'classic' ? g => { const n = Date.now(); if (n - lastPin < 250) return; lastPin = n; act({ t: 'pin', g }); } : null);
+      if (G.mode === 'classic' && G.set.live) askShare(nameOf(G.assign[me]));
     }
     if (me in G.guesses) { $('#sk-wait').hidden = false; onMM = null; stopTimer(); }
     const wait = ids.filter(id => pl(id).on !== false && !(id in G.guesses)).map(nameOf);
@@ -1181,12 +1331,19 @@ function render() {
   if (G.phase === 'final') {
     if (!fresh) return;
     notify(T('Підсумок'));
-    const P = G.players.map(p => ({ name: p.name, score: p.score }));
-    const win = [...P].sort((a, b) => b.score - a.score)[0];
+    const P = G.players.map(p => ({ name: p.name, score: p.score, lp: p.lp }));
+    const ranked = [...G.players].sort((a, b) => b.score - a.score);
+    const win = ranked[0], n = ranked.length, r = ranked.findIndex(p => p.id === me) + 1;
+    // LP: winner +30, last place −15, the rest in between; alone it depends on the average score
+    let league = null;
+    if (r > 0 && G.gid) {
+      league = addLP(n > 1 ? 30 - 45 * (r - 1) / (n - 1) : (win.score / Math.max(1, G.total) - 2000) / 150, G.code + ':' + G.gid) || { delta: null };
+      act({ t: 'lp', lp: S.lp });
+    }
     showFinal(P, {
       title: T('Переміг {0}', win ? win.name : ''),
       sub: T(MODE[G.mode]) + ' · ' + T(REG[G.set.region].n),
-      again: host ? () => act({ t: 'lobby' }) : null, party: true,
+      again: host ? () => act({ t: 'lobby' }) : null, party: true, league,
     });
   }
 }
@@ -1209,7 +1366,14 @@ function renderLobby(fresh) {
   $('#lb-reg').innerHTML = Object.entries(REG).map(([k, v]) => '<option value="' + k + '">' + esc(T(v.n)) + '</option>').join('');
   $('#lb-reg').value = G.set.region; rs.value = String(G.set.rounds);
   $('#lb-tm').value = String(G.set.timer); $('#lb-auto').value = String(G.set.auto || 0);
-  ['#lb-reg', '#lb-rnd', '#lb-tm', '#lb-auto'].forEach(s => { $(s).disabled = !host; });
+  $('#lb-live').value = String(G.set.live ? 1 : 0);
+  $('#lb-livef').hidden = G.mode !== 'classic';
+  ['#lb-reg', '#lb-rnd', '#lb-tm', '#lb-auto', '#lb-live'].forEach(s => { $(s).disabled = !host; });
+  const season = Object.entries(G.season || {}).map(([id, v]) => ({ id, ...v })).sort((a, b) => b.w - a.w || b.s - a.s);
+  $('#lb-sw').hidden = !season.length;
+  $('#lb-season').innerHTML = season.map((v, i) =>
+    '<div><span>' + (i + 1) + '</span><i style="background:' + esc(v.c) + '"></i><span>' + esc(v.n) + '</span>' +
+    '<em>' + esc(T('ігор: {0} · очок: {1}', v.g, pts(v.s))) + '</em><b>' + esc(T('перемог: {0}', v.w)) + '</b></div>').join('');
   $('#lb-go').hidden = !host;
   $('#lb-who').textContent = T(host
     ? (G.mode === 'classic' && G.players.length < 2 ? 'Надішли код друзям — для класики потрібно щонайменше двоє.' : 'Коли всі зайдуть — тисни «Почати гру».')
@@ -1221,6 +1385,7 @@ $('#lb-reg').onchange = () => act({ t: 'set', set: { region: $('#lb-reg').value 
 $('#lb-rnd').onchange = () => act({ t: 'set', set: { rounds: +$('#lb-rnd').value } });
 $('#lb-tm').onchange = () => act({ t: 'set', set: { timer: +$('#lb-tm').value } });
 $('#lb-auto').onchange = () => act({ t: 'set', set: { auto: +$('#lb-auto').value } });
+$('#lb-live').onchange = () => act({ t: 'set', set: { live: +$('#lb-live').value } });
 $('#lb-go').onclick = () => act({ t: 'start' });
 $('#lb-ccode').onclick = () => copy(G.code);
 $('#lb-clink').onclick = () => copy(baseURL() + '#' + G.code);
@@ -1237,6 +1402,7 @@ function renderBests() {
     [T('Щоденне сьогодні'), S.daily[today()], T('з 25 000')],
     [T('Найкраще щоденне'), S.best.daily, T('з 25 000')],
   ];
+  $('#league').innerHTML = leagueHTML(S.lp);
   $('#bests').innerHTML = b.map(x => '<div class="card"><b>' + (x[1] == null ? '—' : pts(x[1])) + '</b><span>' + esc(x[0]) + ' · ' + esc(x[2]) + '</span></div>').join('');
 }
 function home() { cur = null; hideSession++; stopTimer(); renderBests(); show('home'); }
@@ -1318,9 +1484,37 @@ $('#lang').onchange = () => {
   renderChat(); renderShareBtn();
 };
 applyStatic();
-/* The host's tab holds the room: warn before closing it, and tell the others if it does close. */
-window.addEventListener('beforeunload', e => { if (G && N.host && G.players.length > 1) { e.preventDefault(); e.returnValue = ''; } });
-window.addEventListener('pagehide', () => { if (G && N.host) sendAll({ t: 'bye' }); });
+/* ==========================================================================
+   Surviving a page reload. The room is kept in this tab's sessionStorage:
+   the host restores it under the same code, a player rejoins automatically.
+   ========================================================================== */
+const HOST_KEY = 'ohs_host', GUEST_KEY = 'ohs_guest', SESSION_TTL = 15 * 60 * 1000;
+function saveSession() {
+  if (!G) return;
+  try {
+    if (N.host) sessionStorage.setItem(HOST_KEY, JSON.stringify({ at: Date.now(), G, chat: CHAT, ban: [...N.ban], hid: N.hid, hidSpot: N.hidSpot }));
+    else sessionStorage.setItem(GUEST_KEY, JSON.stringify({ at: Date.now(), code: N.code, hid: N.hid, hidSpot: N.hidSpot }));
+  } catch (e) { /* storage full or blocked */ }
+}
+function dropSession() { try { sessionStorage.removeItem(HOST_KEY); sessionStorage.removeItem(GUEST_KEY); } catch (e) { /* ignore */ } }
+function resumeSession() {
+  const read = k => { try { return JSON.parse(sessionStorage.getItem(k) || 'null'); } catch (e) { return null; } };
+  const h = read(HOST_KEY), g = read(GUEST_KEY);
+  if (h && h.G && h.G.code && Date.now() - h.at < SESSION_TTL) { restoreHost(h); return true; }
+  if (g && g.code && S.name && Date.now() - g.at < SESSION_TTL) {
+    N.hid = g.hid || ''; N.hidSpot = g.hidSpot || null;
+    joinRoom(g.code, false, true);
+    return true;
+  }
+  dropSession();
+  return false;
+}
+/* Leaving the page: the host tells everyone it may be back soon (a reload), instead of closing the room. */
+window.addEventListener('pagehide', () => {
+  if (!G) return;
+  saveSession();
+  if (N.host) sendAll({ t: 'brb' });
+});
 
 /* Room links look like …/#ABCDE */
 function joinFromHash() {
@@ -1332,5 +1526,5 @@ window.addEventListener('hashchange', joinFromHash);
 
 home();
 loadSV();
-joinFromHash();
+if (!resumeSession()) joinFromHash();
 })();
