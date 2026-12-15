@@ -209,19 +209,29 @@ function loadSV() {
     setTimeout(() => fin(false), 12000);
   });
 }
-/** Nearest outdoor Google panorama with links (so the seeker can walk). null if none. */
-async function getPano(loc, radius) {
+/**
+ * Nearest outdoor Google panorama. null if none.
+ * Strict (random spots): only panoramas with links, so the seeker can walk.
+ * Loose (the hider clicked a blue line): also a wider second try and panoramas without links,
+ * because the keyless lookup often returns no links for panoramas that are on the coverage layer.
+ */
+async function getPano(loc, radius, loose = false) {
   await loadSV();
   if (svState < 0) return { pano: '', lat: loc.lat, lng: loc.lng };
-  try {
-    const { data: d } = await SVS.getPanorama({
-      location: loc, radius,
-      sources: [google.maps.StreetViewSource.GOOGLE],
-      preference: google.maps.StreetViewPreference.NEAREST,
-    });
-    if (!d.links || !d.links.length) return null;
-    return { pano: d.location.pano, lat: d.location.latLng.lat(), lng: d.location.latLng.lng() };
-  } catch (e) { return null; }
+  const ask = async r => {
+    try {
+      const { data: d } = await SVS.getPanorama({
+        location: loc, radius: r,
+        sources: [google.maps.StreetViewSource.GOOGLE],
+        preference: google.maps.StreetViewPreference.NEAREST,
+      });
+      return d && d.location && d.location.pano && d.location.latLng ? d : null;
+    } catch (e) { return null; }
+  };
+  let d = await ask(radius);
+  if (!d && loose) d = await ask(Math.min(50000, radius * 4));
+  if (!d || (!loose && !(d.links && d.links.length))) return null;
+  return { pano: d.location.pano, lat: d.location.latLng.lat(), lng: d.location.latLng.lng() };
 }
 /* Fallback spots for when the lookup service can't load at all. */
 const SAFE = [[48.8584, 2.2945], [51.5007, -0.1246], [40.758, -73.9855], [35.6595, 139.7005], [41.8902, 12.4922], [52.3731, 4.8926], [-33.8568, 151.2153], [55.6761, 12.5683], [59.3293, 18.0686], [50.0875, 14.4213], [48.2082, 16.3738], [47.4979, 19.0402], [52.2297, 21.0122], [50.4501, 30.5234], [49.8419, 24.0315], [38.7223, -9.1393], [40.4168, -3.7038], [41.3851, 2.1734], [37.9838, 23.7275], [41.0082, 28.9784], [-22.9068, -43.1729], [-34.6037, -58.3816], [19.4326, -99.1332], [43.6532, -79.3832], [34.0522, -118.2437], [-33.9249, 18.4241], [13.7563, 100.5018], [37.5665, 126.978], [-36.8485, 174.7633], [64.1466, -21.9426]];
@@ -239,12 +249,13 @@ async function randomSpot(rk, rng = Math.random, check = () => {}) {
   }
   throw new Error(T('Не вдалося знайти панораму — спробуй ще раз'));
 }
-function svSrc(t) {
-  return t.pano
+/* alt: the embed by coordinates instead of by panorama ID — for when an ID shows "no imagery". */
+function svSrc(t, alt) {
+  return t.pano && !alt
     ? 'https://www.google.com/maps/embed?pb=!4v0!6m8!1m7!1s' + encodeURIComponent(t.pano) + '!2m2!1d' + t.lat + '!2d' + t.lng + '!3f' + (t.h || 0) + '!4f0!5f0.78'
     : 'https://www.google.com/maps?layer=c&cbll=' + t.lat + ',' + t.lng + '&cbp=12,' + (t.h || 0) + ',0,0,0&output=svembed';
 }
-function panoIn(sel, t) {
+function panoIn(sel, t, alt = false) {
   const box = $(sel);
   let f = box.querySelector('iframe');
   if (!f) {
@@ -252,19 +263,45 @@ function panoIn(sel, t) {
     f.title = T('Панорама Street View'); f.allow = 'fullscreen'; f.referrerPolicy = 'no-referrer-when-downgrade';
     box.append(f);
   }
-  f.src = svSrc(t);
+  f.src = svSrc(t, alt);
 }
 
 /* ==========================================================================
    Maps (Google tiles through Leaflet)
    ========================================================================== */
-const TILES = [];
-const tileURL = () => 'https://mt{s}.google.com/vt/lyrs=m&hl=' + LANG + '&x={x}&y={y}&z={z}';
+const TILES = [], TYPE_BTNS = [];
+let SAT = false;
+try { SAT = localStorage.getItem('ohs_sat') === '1'; } catch (e) { /* ignore */ }
+// m — road map, y — satellite with labels
+const tileURL = () => 'https://mt{s}.google.com/vt/lyrs=' + (SAT ? 'y' : 'm') + '&hl=' + LANG + '&x={x}&y={y}&z={z}';
+function typeLabel(a) {
+  a.textContent = T(SAT ? 'Мапа' : 'Супутник');
+  a.title = T(SAT ? 'Показати звичайну мапу' : 'Показати супутникові знімки');
+}
+function setSat(on) {
+  SAT = on;
+  try { localStorage.setItem('ohs_sat', on ? '1' : '0'); } catch (e) { /* ignore */ }
+  TILES.forEach(t => t.setUrl(tileURL()));
+  TYPE_BTNS.forEach(typeLabel);
+}
+const TypeCtl = L.Control.extend({
+  options: { position: 'bottomleft' },
+  onAdd() {
+    const box = L.DomUtil.create('div', 'leaflet-bar maptype');
+    const a = L.DomUtil.create('a', '', box);
+    a.href = '#'; a.setAttribute('role', 'button');
+    typeLabel(a); TYPE_BTNS.push(a);
+    L.DomEvent.disableClickPropagation(box);
+    L.DomEvent.on(a, 'click', e => { L.DomEvent.preventDefault(e); setSat(!SAT); });
+    return box;
+  },
+});
 const covURL = () => 'https://mts{s}.googleapis.com/vt?hl=' + LANG + '&lyrs=svv|cb_client:apiv3&style=40,18&x={x}&y={y}&z={z}';
 function mkMap(el) {
   const m = L.map(el, { worldCopyJump: true });
   const t = L.tileLayer(tileURL(), { subdomains: '0123', maxZoom: 20, attribution: '&copy; Google' }).addTo(m);
   TILES.push(t);
+  new TypeCtl().addTo(m);
   return m;
 }
 /* Fit a map once its screen is laid out. A hidden map has no size, and fitting it then breaks Leaflet. */
@@ -291,7 +328,22 @@ let mmMk = null, hmMk = null, rLayer = null, wLayer = null, wMk = {};
    Screens
    ========================================================================== */
 let tmr = null;
-function stopTimer() { clearInterval(tmr); tmr = null; }
+function stopTimer() { clearInterval(tmr); tmr = null; document.body.classList.remove('hurry'); }
+/* Countdown in el until dl (0 — none). The screen edge blinks red for the last 10 s. onEnd runs once at 0. */
+function countdown(el, dl, onEnd) {
+  stopTimer();
+  if (!dl) { el.hidden = true; return; }
+  el.hidden = false;
+  let done = false;
+  const draw = () => {
+    const left = Math.max(0, Math.ceil((dl - Date.now()) / 1000));
+    el.textContent = Math.floor(left / 60) + ':' + String(left % 60).padStart(2, '0');
+    el.classList.toggle('low', left <= 10);
+    document.body.classList.toggle('hurry', left > 0 && left <= 10);
+    if (left <= 0 && !done) { done = true; stopTimer(); if (onEnd) onEnd(); }
+  };
+  draw(); tmr = setInterval(draw, 500);
+}
 const FULL = ['hide', 'seek', 'res', 'watch'];
 function show(id) {
   $$('.scr').forEach(e => { e.hidden = e.id !== id; });
@@ -319,7 +371,7 @@ function showWait(title, sub, list) {
 
 /* --- Hide: pick a panorama on the map --- */
 let hideSession = 0; // bumped whenever the hide screen opens or closes, so late lookups are ignored
-function showHide(title, rk, cb) {
+function showHide(title, rk, dl, cb) {
   const sess = ++hideSession;
   show('hide');
   if (!HM) {
@@ -340,14 +392,15 @@ function showHide(title, rk, cb) {
   if (hmMk) { dropLayer(hmMk); hmMk = null; }
   refit(HM, () => HM.fitBounds(regBounds(rk)));
 
-  let spot = null;
-  const live = () => sess === hideSession;
+  let spot = null, alt = false;
+  const live = () => sess === hideSession && visible('hide');
   const use = d => {
     spot = { ...d, r: rk };
     $('#h-dir').value = String(d.h || 0);
     if (hmMk) dropLayer(hmMk);
     hmMk = L.marker([d.lat, d.lng], { icon: flag }).addTo(HM);
     $('#hpano').classList.remove('empty');
+    alt = false; $('#h-alt').hidden = !spot.pano;
     panoIn('#hpano', { ...spot, h: +$('#h-dir').value });
     $('#hinfo').textContent = T('Ось що побачать шукачі. Обери напрямок погляду й підтверди. Не подобається — клацни деінде.');
     $('#h-ok').disabled = false;
@@ -356,7 +409,7 @@ function showHide(title, rk, cb) {
     ll = ll.wrap();
     const rad = Math.max(50, Math.min(50000, 40000 / 2 ** (HM.getZoom() - 5)));
     busy(true, T('Шукаю панораму поруч…'));
-    const d = await getPano({ lat: ll.lat, lng: ll.lng }, rad);
+    const d = await getPano({ lat: ll.lat, lng: ll.lng }, rad, true);
     if (!live()) return;
     busy(false);
     if (d) use({ ...d, h: +$('#h-dir').value });
@@ -375,12 +428,33 @@ function showHide(title, rk, cb) {
       if (!cancelled && live()) busy(false);
     }
   };
-  $('#h-dir').onchange = () => { if (spot) panoIn('#hpano', { ...spot, h: +$('#h-dir').value }); };
-  $('#h-ok').onclick = () => {
+  $('#h-alt').hidden = true;
+  $('#h-alt').onclick = () => {
     if (!spot) return;
-    onHM = null; hideSession++;
-    cb({ pano: spot.pano, lat: spot.lat, lng: spot.lng, h: +$('#h-dir').value, r: spot.r });
+    alt = !alt; panoIn('#hpano', { ...spot, h: +$('#h-dir').value }, alt);
+    // seekers get the same view: without the ID they load the panorama by coordinates
+    toast(T(alt ? 'Показ за координатами — шукачі побачать так само' : 'Показ за ID панорами'));
   };
+  $('#h-dir').onchange = () => { if (spot) panoIn('#hpano', { ...spot, h: +$('#h-dir').value }, alt); };
+  const confirm = () => {
+    if (!spot) return;
+    onHM = null; hideSession++; stopTimer();
+    cb({ pano: alt ? '' : spot.pano, lat: spot.lat, lng: spot.lng, h: +$('#h-dir').value, r: spot.r });
+  };
+  $('#h-ok').onclick = confirm;
+  // out of time: hide where the flag is, or at a random spot if there is none yet
+  countdown($('#h-tmr'), dl, async () => {
+    if (!live()) return;
+    if (spot) { toast(T('Час вийшов — ховаю тут')); return confirm(); }
+    toast(T('Час вийшов — ховаю у випадковому місці'));
+    busy(true, T('Шукаю випадкове місце…'));
+    try {
+      const d = await randomSpot(rk, Math.random, () => { if (!live()) throw new Quit(); });
+      use(d); confirm();
+    } catch (e) {
+      if (!(e instanceof Quit)) toast(e.message);
+    } finally { busy(false); }
+  });
 }
 
 /* --- Seek: Street View + minimap. dl = deadline timestamp or 0. onPin streams the pin live. --- */
@@ -409,20 +483,13 @@ function showSeek(t, who, label, dl, cb, onPin) {
   };
   const finish = () => { if (sent) return; sent = true; stopTimer(); onMM = null; go.disabled = true; cb(guess); };
   go.onclick = finish;
-  $('#sk-start').onclick = () => panoIn('#pano', t);
 
-  const tm = $('#tmr');
-  stopTimer();
-  if (dl) {
-    tm.hidden = false;
-    const draw = () => {
-      const left = Math.max(0, Math.ceil((dl - Date.now()) / 1000));
-      tm.textContent = Math.floor(left / 60) + ':' + String(left % 60).padStart(2, '0');
-      tm.classList.toggle('low', left <= 10);
-      if (left <= 0) { toast(T(guess ? 'Час вийшов — мітку прийнято' : 'Час вийшов')); finish(); }
-    };
-    draw(); tmr = setInterval(draw, 500);
-  } else tm.hidden = true;
+  let alt = false;
+  $('#sk-start').onclick = () => panoIn('#pano', t, alt);
+  $('#sk-alt').hidden = !t.pano;
+  $('#sk-alt').onclick = () => { alt = !alt; panoIn('#pano', t, alt); toast(T('Пробую інший спосіб показу панорами')); };
+
+  countdown($('#tmr'), dl, () => { toast(T(guess ? 'Час вийшов — мітку прийнято' : 'Час вийшов')); finish(); });
 }
 { // minimap grows on hover (desktop) or with the button (touch)
   const box = $('#mm'), hov = matchMedia('(hover: hover)');
@@ -452,6 +519,7 @@ function showWatch(t, fresh, seekers) {
     L.marker([t.lat, t.lng], { icon: flag, zIndexOffset: 1000 }).addTo(wLayer);
     refit(WM, () => WM.fitBounds(regBounds(t.r)));
   }
+  if (fresh || !tmr) countdown($('#w-tmr'), G.dl);
   $('#w-t').textContent = T('Тебе шукають!');
   $('#w-s').textContent = roundLabel();
   $('#w-i').textContent = T('Мітки шукачів рухаються наживо. Попроси когось показати екран, щоб бачити, як він шукає.');
@@ -873,7 +941,7 @@ async function hostRoom(mode) {
     G = {
       code, mode, gid: '', phase: 'lobby', season: {},
       players: [{ id: 'host', name: S.name, score: 0, c: COLORS[0], on: true, peer: p.id, cs: canShare, lp: S.lp }],
-      set: { region: S.region, rounds: mode === 'classic' ? 1 : 5, timer: 120, auto: 0, live: 1 },
+      set: { region: S.region, rounds: mode === 'classic' ? 1 : 5, timer: 120, htimer: 120, auto: 0, live: 1 },
       round: 0, total: 0, sub: 0, hider: null, t: null, spots: {}, order: [], P: [], assign: {}, pins: {}, guesses: {},
       res: null, dl: 0, adl: 0, cidx: 1,
     };
@@ -920,6 +988,7 @@ async function restoreHost(saved) {
       G.players.forEach(x => { if (x.id !== 'host' && !N.conns.has(x.id)) offline(x.id); });
     }, 30000);
     const now = Date.now();
+    if (G.phase === 'hiding' && G.dl) HT = setTimeout(hideOver, Math.max(0, G.dl - now) + HIDE_GRACE);
     if (G.phase === 'seeking' && G.dl) HT = setTimeout(() => { if (G && G.phase === 'seeking') reveal(); }, Math.max(0, G.dl - now) + 2500);
     if (G.phase === 'reveal' && G.adl) AT = setTimeout(() => { if (G && G.phase === 'reveal') advance(); }, Math.max(0, G.adl - now));
     busy(false); lastKey = '';
@@ -1031,6 +1100,7 @@ function hostMsg(id, d) {
       if (REG[s.region]) G.set.region = s.region;
       if (ROUNDS[G.mode].includes(+s.rounds)) G.set.rounds = +s.rounds;
       if ('timer' in s) G.set.timer = Math.max(0, Math.min(600, +s.timer || 0));
+      if ('htimer' in s) G.set.htimer = Math.max(0, Math.min(600, +s.htimer || 0));
       if ('auto' in s) G.set.auto = Math.max(0, Math.min(60, +s.auto || 0));
       if ('live' in s) G.set.live = +s.live ? 1 : 0;
       bc();
@@ -1070,7 +1140,10 @@ async function nextRound() {
   if (G.mode === 'classic') {
     G.order = online().map(p => p.id);
     if (G.order.length < 2) { G.phase = 'final'; toast(T('Для класики потрібно щонайменше двоє гравців')); return bc(); }
-    G.phase = 'hiding'; bc();
+    G.phase = 'hiding';
+    const ht = +G.set.htimer || 0;
+    if (ht) { G.dl = Date.now() + ht * 1000; HT = setTimeout(hideOver, ht * 1000 + HIDE_GRACE); }
+    bc();
   } else {
     G.phase = 'prep'; bc();
     const r = G.round, game = G;
@@ -1094,10 +1167,14 @@ function finishGame() {
   });
   bc();
 }
-function checkHidden() {
+/* Players hide by themselves when their time runs out; whoever still hasn't after the grace period sits the round out. */
+const HIDE_GRACE = 20000;
+function hideOver() { if (G && G.phase === 'hiding') checkHidden(true); }
+function checkHidden(force = false) {
   const ready = G.order.filter(id => G.spots[id]);
   const waiting = G.order.filter(id => !G.spots[id] && pl(id).on !== false);
-  if (waiting.length) return bc();
+  if (waiting.length && !force) return bc();
+  clearTimeout(HT);
   G.P = ready;
   if (G.P.length < 2) { G.phase = 'final'; toast(T('Для класики потрібно щонайменше двоє гравців')); return bc(); }
   startSub(1);
@@ -1249,12 +1326,13 @@ function render() {
   const key = G.gid + ':' + G.phase + ':' + G.round + ':' + (G.sub || 0);
   const fresh = key !== lastKey; lastKey = key;
   const me = N.me, host = N.host;
-  if (G.phase !== 'seeking' && G.phase !== 'reveal') stopTimer();
+  if (G.phase !== 'seeking' && G.phase !== 'reveal' && G.phase !== 'hiding') stopTimer();
   renderTV();
 
   if (G.phase === 'lobby') return renderLobby(fresh);
 
   if (G.phase === 'hiding') {
+    if (fresh) stopTimer();
     const list = G.order.map(id => ({ ...pl(id), note: pl(id).on === false ? T('офлайн') : T(G.spots[id] ? 'сховався' : 'ховається…') }));
     const hk = G.gid + ':' + G.round;
     if (G.order.includes(me) && !G.spots[me]) {
@@ -1264,7 +1342,7 @@ function render() {
         showWait(T('Чекаємо, поки всі сховаються'), roundLabel(), list);
       } else if (fresh) {
         notify(T('Твоя черга ховатися'));
-        showHide(T('Ти ховаєшся!') + ' ' + roundLabel(), G.set.region, spot => {
+        showHide(T('Ти ховаєшся!') + ' ' + roundLabel(), G.set.region, G.dl, spot => {
           N.hid = hk; N.hidSpot = spot;
           showWait(T('Чекаємо, поки всі сховаються'), roundLabel(), list);
           act({ t: 'hide', spot });
@@ -1365,10 +1443,11 @@ function renderLobby(fresh) {
   rs.innerHTML = ROUNDS[G.mode].map(n => '<option value="' + n + '">' + esc(T('Раундів: {0}', n)) + '</option>').join('');
   $('#lb-reg').innerHTML = Object.entries(REG).map(([k, v]) => '<option value="' + k + '">' + esc(T(v.n)) + '</option>').join('');
   $('#lb-reg').value = G.set.region; rs.value = String(G.set.rounds);
-  $('#lb-tm').value = String(G.set.timer); $('#lb-auto').value = String(G.set.auto || 0);
+  $('#lb-tm').value = String(G.set.timer); $('#lb-ht').value = String(G.set.htimer || 0); $('#lb-htf').hidden = G.mode !== 'classic';
+  $('#lb-auto').value = String(G.set.auto || 0);
   $('#lb-live').value = String(G.set.live ? 1 : 0);
   $('#lb-livef').hidden = G.mode !== 'classic';
-  ['#lb-reg', '#lb-rnd', '#lb-tm', '#lb-auto', '#lb-live'].forEach(s => { $(s).disabled = !host; });
+  ['#lb-reg', '#lb-rnd', '#lb-tm', '#lb-ht', '#lb-auto', '#lb-live'].forEach(s => { $(s).disabled = !host; });
   const season = Object.entries(G.season || {}).map(([id, v]) => ({ id, ...v })).sort((a, b) => b.w - a.w || b.s - a.s);
   $('#lb-sw').hidden = !season.length;
   $('#lb-season').innerHTML = season.map((v, i) =>
@@ -1384,6 +1463,7 @@ const offNote = p => p.on === false ? T('офлайн') : '';
 $('#lb-reg').onchange = () => act({ t: 'set', set: { region: $('#lb-reg').value } });
 $('#lb-rnd').onchange = () => act({ t: 'set', set: { rounds: +$('#lb-rnd').value } });
 $('#lb-tm').onchange = () => act({ t: 'set', set: { timer: +$('#lb-tm').value } });
+$('#lb-ht').onchange = () => act({ t: 'set', set: { htimer: +$('#lb-ht').value } });
 $('#lb-auto').onchange = () => act({ t: 'set', set: { auto: +$('#lb-auto').value } });
 $('#lb-live').onchange = () => act({ t: 'set', set: { live: +$('#lb-live').value } });
 $('#lb-go').onclick = () => act({ t: 'start' });
@@ -1477,7 +1557,7 @@ $('#lang').value = LANG;
 $('#lang').onchange = () => {
   LANG = $('#lang').value; S.lang = LANG; save();
   applyStatic(); fillSoloReg(); renderBests();
-  TILES.forEach(t => t.setUrl(tileURL()));
+  TILES.forEach(t => t.setUrl(tileURL())); TYPE_BTNS.forEach(typeLabel);
   if (HCOV) HCOV.setUrl(covURL());
   $('#mm-size').textContent = T($('#mm').classList.contains('big') ? 'Менше' : 'Більше');
   if (G && G.phase === 'lobby') renderLobby(false);

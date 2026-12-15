@@ -173,6 +173,7 @@
         <label class="field"><span>Регіон</span><select id="lb-reg"></select></label>
         <label class="field"><span>Раунди</span><select id="lb-rnd"></select></label>
         <label class="field"><span>Час на пошук</span><select id="lb-tm"><option value="60">1 хвилина</option><option value="90">1,5 хвилини</option><option value="120">2 хвилини</option><option value="180">3 хвилини</option><option value="300">5 хвилин</option><option value="0">Без обмежень</option></select></label>
+        <label class="field" id="lb-htf"><span>Час на ховання</span><select id="lb-ht"><option value="30">30 секунд</option><option value="60">1 хвилина</option><option value="90">1,5 хвилини</option><option value="120">2 хвилини</option><option value="180">3 хвилини</option><option value="300">5 хвилин</option><option value="0">Без обмежень</option></select></label>
         <label class="field"><span>Автоперехід до наступного раунду</span><select id="lb-auto"><option value="0">Вимкнено</option><option value="10">Через 10 с</option><option value="20">Через 20 с</option><option value="30">Через 30 с</option></select></label>
         <label class="field" id="lb-livef"><span>Ховач дивиться пошук наживо</span><select id="lb-live"><option value="1">Пропонувати шукачам</option><option value="0">Вимкнено</option></select></label>
       </div>
@@ -198,9 +199,11 @@
   <div id="hm"></div>
   <div id="hp">
     <h3 id="h-title">Обери схованку</h3>
+    <span class="tag tmr" id="h-tmr" hidden></span>
     <p id="hinfo"></p>
     <label class="chk"><input type="checkbox" id="h-cov" checked> Показувати, де є Street View <i aria-hidden="true"></i></label>
     <div id="hpano" class="empty"></div>
+    <button class="btn alt sm" id="h-alt" hidden>Панорама не вантажиться? Інший спосіб</button>
     <label class="field"><span>Куди дивляться шукачі на старті</span><select id="h-dir"><option value="0">Північ</option><option value="45">Північний схід</option><option value="90">Схід</option><option value="135">Південний схід</option><option value="180">Південь</option><option value="225">Південний захід</option><option value="270">Захід</option><option value="315">Північний захід</option></select></label>
     <div class="actions" style="margin-top:0"><button class="btn" id="h-ok" disabled>Сховатися тут</button><button class="btn mint" id="h-rand">Випадкове місце</button></div>
     <button class="btn alt" data-quit>Вийти</button>
@@ -213,10 +216,11 @@
   <div class="hud">
     <span class="tag o" id="sk-who"></span>
     <span class="tag" id="sk-round"></span>
-    <span class="tag" id="tmr" hidden></span>
+    <span class="tag tmr" id="tmr" hidden></span>
     <span class="sp"></span>
     <span class="hint">Enter — вгадати</span>
     <button class="btn alt sm" id="sk-start" aria-label="На старт"><svg width="18" height="18" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12a8 8 0 1 0 2.6-5.9M4 4v5h5" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/></svg><span class="lbl">На старт</span></button>
+    <button class="btn alt sm" id="sk-alt" title="Панорама не вантажиться? Інший спосіб">Не вантажиться?</button>
     <button class="btn alt sm" data-quit>Вийти</button>
   </div>
   <div id="mm">
@@ -258,6 +262,7 @@
   <div id="wp">
     <h2 id="w-t"></h2>
     <p id="w-s" class="note"></p>
+    <span class="tag tmr" id="w-tmr" hidden></span>
     <p class="note" id="w-i"></p>
     <div id="w-tv" class="wtv" hidden aria-live="polite"></div>
     <ul class="plist" id="w-pl"></ul>
